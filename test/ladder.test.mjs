@@ -509,6 +509,29 @@ test("recording workflows: a pull_request workflow that calls a local reusable w
   assert.deepEqual(recordingWorkflowFiles(bodies), ["ci.yml", "record.yml"])
 })
 
+test("recording workflows: commented job headers and quoted job IDs count", () => {
+  for (const [jobs, job] of [
+    ["jobs: # workflow jobs", "build:"],
+    ["jobs:", "build: # recorder job"],
+    ["jobs:", "'build':"],
+    ["jobs:", '"build":'],
+  ]) {
+    const workflow = [
+      "on: pull_request",
+      jobs,
+      `  ${job}`,
+      "    if: contains(github.event.pull_request.labels.*.name, 'record')",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - uses: garnet-org/action@v2",
+    ].join("\n")
+    const variant = `${jobs} / ${job}`
+    assert.deepEqual(recordingWorkflowFiles({ "ci.yml": workflow }), ["ci.yml"], variant)
+    assert.equal(requiredLabel(workflow), "record", variant)
+    assert.deepEqual(Object.keys(workflowJobs(workflow)), ["build"], variant)
+  }
+})
+
 test("recording workflows: an action nested under a checkout step is not a recorder", () => {
   const workflow = [
     "on: pull_request",
