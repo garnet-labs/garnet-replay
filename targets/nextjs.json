@@ -1,0 +1,315 @@
+{
+  "slug": "nextjs",
+  "upstream": "vercel/next.js",
+  "fork": "garnet-labs/next.js",
+  "record": {
+    "mode": "fork-workflow",
+    "job": null
+  },
+  "workload": {
+    "name": "nextjs-build-smoke",
+    "paths": [
+      "package.json",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "packages/next/**",
+      "test/unit/image-optimizer/**"
+    ]
+  },
+  "notes": [],
+  "observations": [
+    {
+      "evidence_class": "candidate-evidence",
+      "upstreamPr": 102598,
+      "title": "chore(deps): bump sharp@0.35.6",
+      "author": "styfle",
+      "bot": false,
+      "state": "MERGED",
+      "createdAt": "2026-11-30T17:06:09Z",
+      "kind": "dependency",
+      "transition": null,
+      "files": 2,
+      "paths": [
+        "packages/next/package.json",
+        "pnpm-lock.yaml"
+      ],
+      "gap": {
+        "total": 14,
+        "reasons": [
+          {
+            "id": "no-record",
+            "points": 3,
+            "reason": "no runtime record exists for this change"
+          },
+          {
+            "id": "install-surface",
+            "points": 3,
+            "reason": "install-time execution surface changed"
+          },
+          {
+            "id": "lockfile",
+            "points": 2,
+            "reason": "lockfile delta"
+          },
+          {
+            "id": "manifest",
+            "points": 1,
+            "reason": "manifest changed"
+          },
+          {
+            "id": "dependency-only",
+            "points": 2,
+            "reason": "dependency-only diff, nothing else to read"
+          },
+          {
+            "id": "workload-surface",
+            "points": 3,
+            "reason": "touches nextjs-build-smoke workload surface"
+          }
+        ]
+      },
+      "observedAt": "2026-12-02T22:05:39.851Z"
+    },
+    {
+      "evidence_class": "candidate-evidence",
+      "upstreamPr": 102595,
+      "title": "Upgrade React from `edae846a-20261125` to `a1612768-20261130`",
+      "author": "next-js-bot[bot]",
+      "bot": false,
+      "state": "MERGED",
+      "createdAt": "2026-11-30T16:29:46Z",
+      "kind": "install-surface",
+      "transition": null,
+      "files": 107,
+      "paths": [
+        "package.json",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-client.development.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-client.production.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-profiling.development.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-profiling.profiling.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-server-legacy.browser.development.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-server-legacy.browser.production.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-server-legacy.node.development.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-server-legacy.node.production.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-server.browser.development.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-server.browser.production.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-server.bun.production.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-server.edge.development.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-server.edge.production.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-server.node.development.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-server.node.production.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-unstable_testing.development.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom-unstable_testing.production.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom.development.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom.production.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom.react-server.development.js",
+        "packages/next/src/compiled/react-dom-experimental/cjs/react-dom.react-server.production.js",
+        "packages/next/src/compiled/react-dom-experimental/package.json",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-client.development.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-client.production.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-profiling.development.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-profiling.profiling.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-server-legacy.browser.development.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-server-legacy.browser.production.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-server-legacy.node.development.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-server-legacy.node.production.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-server.browser.development.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-server.browser.production.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-server.bun.production.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-server.edge.development.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-server.edge.production.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-server.node.development.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom-server.node.production.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom.development.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom.production.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom.react-server.development.js",
+        "packages/next/src/compiled/react-dom/cjs/react-dom.react-server.production.js",
+        "packages/next/src/compiled/react-dom/package.json",
+        "packages/next/src/compiled/react-experimental/cjs/react.development.js",
+        "packages/next/src/compiled/react-experimental/cjs/react.production.js",
+        "packages/next/src/compiled/react-experimental/cjs/react.react-server.development.js",
+        "packages/next/src/compiled/react-experimental/cjs/react.react-server.production.js",
+        "packages/next/src/compiled/react-is/package.json",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/cjs/react-server-dom-turbopack-client.browser.development.js",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/cjs/react-server-dom-turbopack-client.browser.production.js",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/cjs/react-server-dom-turbopack-client.edge.development.js",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/cjs/react-server-dom-turbopack-client.edge.production.js",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/cjs/react-server-dom-turbopack-client.node.development.js",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/cjs/react-server-dom-turbopack-client.node.production.js",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/cjs/react-server-dom-turbopack-server.browser.development.js",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/cjs/react-server-dom-turbopack-server.browser.production.js",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/cjs/react-server-dom-turbopack-server.edge.development.js",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/cjs/react-server-dom-turbopack-server.edge.production.js",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/cjs/react-server-dom-turbopack-server.node.development.js",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/cjs/react-server-dom-turbopack-server.node.production.js",
+        "packages/next/src/compiled/react-server-dom-turbopack-experimental/package.json",
+        "packages/next/src/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-client.browser.development.js",
+        "packages/next/src/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-client.browser.production.js",
+        "packages/next/src/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-client.edge.development.js",
+        "packages/next/src/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-client.edge.production.js",
+        "packages/next/src/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-client.node.development.js",
+        "packages/next/src/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-client.node.production.js",
+        "packages/next/src/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-server.browser.development.js",
+        "packages/next/src/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-server.browser.production.js",
+        "packages/next/src/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-server.edge.development.js",
+        "packages/next/src/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-server.edge.production.js",
+        "packages/next/src/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-server.node.development.js",
+        "packages/next/src/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-server.node.production.js",
+        "packages/next/src/compiled/react-server-dom-turbopack/package.json",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-client.browser.development.js",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-client.browser.production.js",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-client.edge.development.js",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-client.edge.production.js",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-client.node.development.js",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-client.node.production.js",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-server.browser.development.js",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-server.browser.production.js",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-server.edge.development.js",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-server.edge.production.js",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-server.node.development.js",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/cjs/react-server-dom-webpack-server.node.production.js",
+        "packages/next/src/compiled/react-server-dom-webpack-experimental/package.json",
+        "packages/next/src/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-client.browser.development.js",
+        "packages/next/src/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-client.browser.production.js",
+        "packages/next/src/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-client.edge.development.js",
+        "packages/next/src/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-client.edge.production.js",
+        "packages/next/src/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-client.node.development.js",
+        "packages/next/src/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-client.node.production.js",
+        "packages/next/src/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.browser.development.js",
+        "packages/next/src/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.browser.production.js",
+        "packages/next/src/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.edge.development.js",
+        "packages/next/src/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.edge.production.js",
+        "packages/next/src/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.node.development.js",
+        "packages/next/src/compiled/react-server-dom-webpack/cjs/react-server-dom-webpack-server.node.production.js",
+        "packages/next/src/compiled/react-server-dom-webpack/package.json",
+        "packages/next/src/compiled/react/cjs/react.development.js",
+        "packages/next/src/compiled/react/cjs/react.production.js",
+        "packages/next/src/compiled/react/cjs/react.react-server.development.js",
+        "packages/next/src/compiled/react/cjs/react.react-server.production.js",
+        "packages/next/src/compiled/unistore/unistore.js",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml"
+      ],
+      "gap": {
+        "total": 13,
+        "reasons": [
+          {
+            "id": "no-record",
+            "points": 3,
+            "reason": "no runtime record exists for this change"
+          },
+          {
+            "id": "install-surface",
+            "points": 3,
+            "reason": "install-time execution surface changed"
+          },
+          {
+            "id": "lockfile",
+            "points": 2,
+            "reason": "lockfile delta"
+          },
+          {
+            "id": "manifest",
+            "points": 1,
+            "reason": "manifest changed"
+          },
+          {
+            "id": "wide",
+            "points": 1,
+            "reason": "wide change surface (more than 20 files)"
+          },
+          {
+            "id": "workload-surface",
+            "points": 3,
+            "reason": "touches nextjs-build-smoke workload surface"
+          }
+        ]
+      },
+      "observedAt": "2026-12-02T22:05:39.851Z"
+    },
+    {
+      "evidence_class": "candidate-evidence",
+      "upstreamPr": 101254,
+      "title": "[image-optimizer] Add experimental support for @next/safe-image-optimization",
+      "author": "bgw",
+      "bot": false,
+      "state": "MERGED",
+      "createdAt": "2026-11-05T22:30:09Z",
+      "kind": "install-surface",
+      "transition": null,
+      "files": 20,
+      "paths": [
+        "crates/next-api/src/next_server_nft.rs",
+        "crates/next-core/src/next_config.rs",
+        "docs/01-app/03-api-reference/04-functions/image-optimizer-transform.mdx",
+        "docs/01-app/03-api-reference/05-config/01-next-config-js/serverExternalPackages.mdx",
+        "docs/02-pages/04-api-reference/04-config/01-next-config-js/serverExternalPackages.mdx",
+        "packages/next/package.json",
+        "packages/next/src/build/collect-build-traces.ts",
+        "packages/next/src/build/webpack/loaders/next-image-loader/blur.ts",
+        "packages/next/src/lib/server-external-packages.jsonc",
+        "packages/next/src/server/config-schema.ts",
+        "packages/next/src/server/config-shared.ts",
+        "packages/next/src/server/config.ts",
+        "packages/next/src/server/image-optimizer.ts",
+        "packages/next/src/server/image-optimizer/nsio.ts",
+        "packages/next/src/server/image-optimizer/sharp.ts",
+        "packages/next/src/server/image-optimizer/transform.ts",
+        "packages/next/src/shared/lib/image-optimizer-constants.ts",
+        "pnpm-lock.yaml",
+        "test/e2e/image-optimizer/img-opt-safe-mode.test.ts",
+        "test/unit/image-optimizer/transform.test.ts"
+      ],
+      "gap": {
+        "total": 12,
+        "reasons": [
+          {
+            "id": "no-record",
+            "points": 3,
+            "reason": "no runtime record exists for this change"
+          },
+          {
+            "id": "install-surface",
+            "points": 3,
+            "reason": "install-time execution surface changed"
+          },
+          {
+            "id": "lockfile",
+            "points": 2,
+            "reason": "lockfile delta"
+          },
+          {
+            "id": "manifest",
+            "points": 1,
+            "reason": "manifest changed"
+          },
+          {
+            "id": "workload-surface",
+            "points": 3,
+            "reason": "touches nextjs-build-smoke workload surface"
+          }
+        ]
+      },
+      "observedAt": "2026-12-02T22:05:39.851Z"
+    }
+  ],
+  "replays": [],
+  "evidence": [],
+  "cohorts": [],
+  "consumption": [],
+  "stage2": {
+    "state": "unstarted"
+  },
+  "ladder": {
+    "4": {
+      "state": "unstarted"
+    },
+    "5": {
+      "state": "unstarted"
+    },
+    "6": {
+      "state": "unstarted"
+    }
+  },
+  "stage": 0
+}
