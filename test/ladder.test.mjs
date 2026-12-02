@@ -509,6 +509,64 @@ test("recording workflows: a pull_request workflow that calls a local reusable w
   assert.deepEqual(recordingWorkflowFiles(bodies), ["ci.yml", "record.yml"])
 })
 
+test("recording workflows: commented job headers and quoted job IDs count", () => {
+  for (const [jobs, job] of [
+    ["jobs: # workflow jobs", "build:"],
+    ["jobs:", "build: # recorder job"],
+    ["jobs:", "'build':"],
+    ["jobs:", '"build":'],
+  ]) {
+    const workflow = [
+      "on: pull_request",
+      jobs,
+      `  ${job}`,
+      "    if: contains(github.event.pull_request.labels.*.name, 'record')",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - uses: garnet-org/action@v2",
+    ].join("\n")
+    const variant = `${jobs} / ${job}`
+    assert.deepEqual(recordingWorkflowFiles({ "ci.yml": workflow }), ["ci.yml"], variant)
+    assert.equal(requiredLabel(workflow), "record", variant)
+    assert.deepEqual(Object.keys(workflowJobs(workflow)), ["build"], variant)
+  }
+})
+
+test("recording workflows: quoted and anchored step lists count", () => {
+  for (const steps of ['"steps":', "'steps':", "steps: &x"]) {
+    const workflow = [
+      "on: pull_request",
+      "jobs:",
+      "  build:",
+      "    runs-on: ubuntu-latest",
+      `    ${steps}`,
+      "      - name: Record",
+      "        uses: garnet-org/action@v2",
+    ].join("\n")
+    assert.deepEqual(recordingWorkflowFiles({ "ci.yml": workflow }), ["ci.yml"], steps)
+  }
+})
+
+test("recording workflows: an action nested under a checkout step is not a recorder", () => {
+  const workflow = [
+    "on: pull_request",
+    "jobs:",
+    "  test:",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - name: Checkout",
+    "        uses: actions/checkout@v5",
+    "        - name: Record",
+    "          uses: garnet-org/action@v2",
+  ].join("\n")
+  const corrected = workflow.replace("        - name: Record\n          uses:", "      - name: Record\n        uses:")
+  assert.deepEqual(recordingWorkflowFiles({
+    "malformed.yml": workflow,
+    "reusable-caller.yml": "on: pull_request\njobs:\n  test:\n    uses: ./.github/workflows/malformed.yml\n",
+    "corrected.yml": corrected,
+  }), ["corrected.yml"])
+})
+
 test("replay --pr: the fork recorder's path filter must be reached by commit 2, or nothing records", () => {
   const recorder = `name: Garnet Runtime Visibility
 on:
