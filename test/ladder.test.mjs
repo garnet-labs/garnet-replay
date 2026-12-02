@@ -532,6 +532,21 @@ test("recording workflows: commented job headers and quoted job IDs count", () =
   }
 })
 
+test("recording workflows: quoted and anchored step lists count", () => {
+  for (const steps of ['"steps":', "'steps':", "steps: &x"]) {
+    const workflow = [
+      "on: pull_request",
+      "jobs:",
+      "  build:",
+      "    runs-on: ubuntu-latest",
+      `    ${steps}`,
+      "      - name: Record",
+      "        uses: garnet-org/action@v2",
+    ].join("\n")
+    assert.deepEqual(recordingWorkflowFiles({ "ci.yml": workflow }), ["ci.yml"], steps)
+  }
+})
+
 test("recording workflows: an action nested under a checkout step is not a recorder", () => {
   const workflow = [
     "on: pull_request",
