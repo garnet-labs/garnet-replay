@@ -6,7 +6,7 @@ import { join } from "node:path"
 import test from "node:test"
 import { addPushBranch, baselinePushExpected, baseProfileMatches, baseRecordState, canUpgradeBase } from "../lib/base-baseline.mjs"
 import { waitForBaseRecord } from "../lib/wait.mjs"
-import { executePlan, planPureReplay, planReplay, renderPlan } from "../lib/replay-pr.mjs"
+import { executePlan, instrumentWorkflow, planPureReplay, planReplay, renderPlan, workflowCarryPaths } from "../lib/replay-pr.mjs"
 import { executeReplayJob } from "../lib/replay-runner-worker.mjs"
 import { createReplayRunner } from "../lib/replay-runner.mjs"
 
@@ -282,6 +282,35 @@ test("alternate-base planning pins rewritten workflows and waits before branchin
   assert.equal(nested.steps.find((step) => step.id === "ensure-base").baseWorkflows[reusable], "on: workflow_call\n")
 })
 
+test("alternate-base instrumentation preserves Unicode and records before publishing a one-commit change", () => {
+  const callee = ".github/workflows/plan.yml"
+  const source = body.replace("name: Record", "name: Record — ⚠")
+    .replace("jobs:\n", `jobs:\n  plan:\n    uses: ./${callee}\n  auxiliary:\n    runs-on: ubuntu-latest\n    env: &aux-env\n      EXAMPLE: foo\n    steps: &aux\n      - run: echo aux\n`)
+  const rewritten = instrumentWorkflow(source, { job: "install" })
+  const calleeBody = "name: Plan — SDK\non: workflow_call\n"
+  const instrument = { path: workflow, content: rewritten.content, changes: rewritten.changes, job: "install", workflowBodies: { [callee]: calleeBody } }
+  const plan = planReplay({ ...input, record: "instrument", instrument })
+  const ensure = plan.steps.find((step) => step.id === "ensure-base")
+  const ids = plan.steps.map((step) => step.id)
+  assert.equal(plan.singleCommit, true)
+  assert.equal(plan.record, "instrument")
+  assert.equal(ensure.baseSha, sha)
+  assert.equal(ensure.carryFrom, sha)
+  assert.deepEqual(ensure.carry, [workflow, callee])
+  assert.deepEqual(ensure.copyPaths, [])
+  assert.equal(ensure.baseWorkflows[callee], calleeBody)
+  assert.equal(ensure.baseWorkflows[workflow], addPushBranch(rewritten.content, branch))
+  assert.match(ensure.baseWorkflows[workflow], /Record — ⚠/)
+  assert.ok(ids.indexOf("ensure-base") < ids.indexOf("wait-base-record") && ids.indexOf("wait-base-record") < ids.indexOf("branch"))
+  assert.deepEqual(plan.steps.filter((step) => step.args?.includes("commit")).map((step) => step.id), ["change-commit"])
+  assert.match(renderPlan(plan), /job install runs under the Garnet sensor on the base and pull request/)
+  assert.throws(() => planReplay({ ...input, record: "instrument", instrument, changes: [{ path: callee, status: "modified", previous: null }] }), /edits an alternate-base recording workflow/)
+  assert.throws(() => planReplay({ ...input, record: "instrument", instrument: { ...instrument, content: rewritten.content.replace("  pull_request:", "  pull_request:\n    branches: [master]") } }), /no instrumented recording workflow runs/)
+  for (const [character, code] of [["\u2028", "2028"], ["\u202E", "202E"], ["\u00A0", "00A0"]]) {
+    assert.throws(() => workflowCarryPaths([workflow], { [workflow]: body.replace("Record", "Record" + character) }), new RegExp("unsupported workflow character U\\+" + code))
+  }
+})
+
 test("executor stops pending or failed baseline waits before creating or publishing the replay, even with no-wait", async () => {
   const plan = planPureReplay(input)
   const steps = [plan.steps.find((step) => step.id === "ensure-base"), plan.steps.find((step) => step.id === "wait-base-record"), { id: "should-not-publish", kind: "write-remote", target: input.fork, cmd: "git", args: ["push"] }]
@@ -317,7 +346,7 @@ test("two-commit, injected, instrumented and already-recording source bases use 
     assert.deepEqual(preserve.args.slice(2), ["checkout", `origin/${branch}`, "--", ...ensure.carry])
     assert.ok(ids.indexOf("first-base-record") < ids.indexOf("first-check"))
   }
-  for (const options of [{}, { record: "inject", ecosystem: "npm" }, { record: "instrument", instrument: { path: workflow, content: body, changes: ["Record install"], job: "install" } }]) {
+  for (const options of [{}, { record: "inject", ecosystem: "npm" }, { record: "instrument", twoCommit: true, instrument: { path: workflow, content: body, changes: ["Record install"], job: "install" } }]) {
     assert.throws(() => planReplay({ ...input, ...options }), /commit 1 would be empty.*no automatic one-commit fallback/)
   }
 })
