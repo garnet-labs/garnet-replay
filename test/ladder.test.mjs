@@ -509,6 +509,26 @@ test("recording workflows: a pull_request workflow that calls a local reusable w
   assert.deepEqual(recordingWorkflowFiles(bodies), ["ci.yml", "record.yml"])
 })
 
+test("recording workflows: an action nested under a checkout step is not a recorder", () => {
+  const workflow = [
+    "on: pull_request",
+    "jobs:",
+    "  test:",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - name: Checkout",
+    "        uses: actions/checkout@v5",
+    "        - name: Record",
+    "          uses: garnet-org/action@v2",
+  ].join("\n")
+  const corrected = workflow.replace("        - name: Record\n          uses:", "      - name: Record\n        uses:")
+  assert.deepEqual(recordingWorkflowFiles({
+    "malformed.yml": workflow,
+    "reusable-caller.yml": "on: pull_request\njobs:\n  test:\n    uses: ./.github/workflows/malformed.yml\n",
+    "corrected.yml": corrected,
+  }), ["corrected.yml"])
+})
+
 test("replay --pr: the fork recorder's path filter must be reached by commit 2, or nothing records", () => {
   const recorder = `name: Garnet Runtime Visibility
 on:
