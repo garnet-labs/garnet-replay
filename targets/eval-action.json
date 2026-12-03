@@ -1,0 +1,80 @@
+{
+  "slug": "eval-action",
+  "upstream": "braintrustdata/eval-action",
+  "fork": "garnet-labs/eval-action",
+  "record": {
+    "mode": "instrument",
+    "job": "ci.yml/test-typescript"
+  },
+  "workload": {
+    "name": "TypeScript evaluator command selection",
+    "paths": [
+      "eval/src/braintrust.ts",
+      "eval/src/braintrust.test.ts"
+    ]
+  },
+  "notes": [
+    "Fork missing; hosted replay has not started. Check #161's local pnpm CLI selection using the TypeScript fixture test. This job does not run the live eval workflow."
+  ],
+  "observations": [
+    {
+      "evidence_class": "candidate-evidence",
+      "upstreamPr": 161,
+      "title": "fix(pnpm): Use the project's installed Braintrust CLI",
+      "author": "lforst",
+      "bot": false,
+      "state": "MERGED",
+      "createdAt": "2026-12-01T10:19:10Z",
+      "kind": "code",
+      "transition": null,
+      "files": 5,
+      "paths": [
+        ".github/workflows/eval.yml",
+        "eval/dist/index.js",
+        "eval/dist/index.js.map",
+        "eval/src/braintrust.test.ts",
+        "eval/src/braintrust.ts"
+      ],
+      "gap": {
+        "total": 8,
+        "reasons": [
+          {
+            "id": "no-record",
+            "points": 3,
+            "reason": "no runtime record exists for this change"
+          },
+          {
+            "id": "workflow",
+            "points": 2,
+            "reason": "workflow surface changed"
+          },
+          {
+            "id": "workload-surface",
+            "points": 3,
+            "reason": "touches TypeScript evaluator command selection workload surface"
+          }
+        ]
+      },
+      "observedAt": "2026-12-03T03:47:57.936Z"
+    }
+  ],
+  "replays": [],
+  "evidence": [],
+  "cohorts": [],
+  "consumption": [],
+  "stage2": {
+    "state": "unstarted"
+  },
+  "ladder": {
+    "4": {
+      "state": "unstarted"
+    },
+    "5": {
+      "state": "unstarted"
+    },
+    "6": {
+      "state": "unstarted"
+    }
+  },
+  "stage": 0
+}

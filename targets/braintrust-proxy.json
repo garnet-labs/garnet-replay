@@ -1,0 +1,121 @@
+{
+  "slug": "braintrust-proxy",
+  "upstream": "braintrustdata/braintrust-proxy",
+  "fork": "garnet-labs/braintrust-proxy",
+  "record": {
+    "mode": "instrument",
+    "job": "checks.yaml/build"
+  },
+  "workload": {
+    "name": "Dependency install and build",
+    "paths": [
+      "package.json",
+      "**/package.json",
+      "pnpm-lock.yaml"
+    ]
+  },
+  "notes": [
+    "Fork missing; hosted replay has not started. Compare #1852's pnpm lockfile and dev-tooling update in the build job. Use #1976 as a quiet control in the same job: only model display names changed, and neither manifests nor lockfile changed."
+  ],
+  "observations": [
+    {
+      "evidence_class": "candidate-evidence",
+      "upstreamPr": 1852,
+      "title": "fix(deps): bump dev tooling deps to clear dependabot alerts",
+      "author": "app/devin-ai-integration",
+      "bot": false,
+      "state": "MERGED",
+      "createdAt": "2026-11-19T22:50:30Z",
+      "kind": "dependency",
+      "transition": null,
+      "files": 4,
+      "paths": [
+        "apis/node/package.json",
+        "package.json",
+        "packages/proxy/package.json",
+        "pnpm-lock.yaml"
+      ],
+      "gap": {
+        "total": 14,
+        "reasons": [
+          {
+            "id": "no-record",
+            "points": 3,
+            "reason": "no runtime record exists for this change"
+          },
+          {
+            "id": "install-surface",
+            "points": 3,
+            "reason": "install-time execution surface changed"
+          },
+          {
+            "id": "lockfile",
+            "points": 2,
+            "reason": "lockfile delta"
+          },
+          {
+            "id": "manifest",
+            "points": 1,
+            "reason": "manifest changed"
+          },
+          {
+            "id": "dependency-only",
+            "points": 2,
+            "reason": "dependency-only diff, nothing else to read"
+          },
+          {
+            "id": "workload-surface",
+            "points": 3,
+            "reason": "touches Dependency install and build workload surface"
+          }
+        ]
+      },
+      "observedAt": "2026-12-03T03:47:57.927Z"
+    },
+    {
+      "evidence_class": "candidate-evidence",
+      "upstreamPr": 1976,
+      "title": "fix(catalog): drop lab prefixes from model display names",
+      "author": "app/devin-ai-integration",
+      "bot": false,
+      "state": "MERGED",
+      "createdAt": "2026-12-03T03:07:48Z",
+      "kind": "code",
+      "transition": null,
+      "files": 1,
+      "paths": [
+        "packages/proxy/schema/model_list.json"
+      ],
+      "gap": {
+        "total": 3,
+        "reasons": [
+          {
+            "id": "no-record",
+            "points": 3,
+            "reason": "no runtime record exists for this change"
+          }
+        ]
+      },
+      "observedAt": "2026-12-03T03:47:58.649Z"
+    }
+  ],
+  "replays": [],
+  "evidence": [],
+  "cohorts": [],
+  "consumption": [],
+  "stage2": {
+    "state": "unstarted"
+  },
+  "ladder": {
+    "4": {
+      "state": "unstarted"
+    },
+    "5": {
+      "state": "unstarted"
+    },
+    "6": {
+      "state": "unstarted"
+    }
+  },
+  "stage": 0
+}
