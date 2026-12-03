@@ -275,8 +275,19 @@ test("execution stops on moved plans and verifies the recorded head before savin
   assert.deepEqual(liveArgs.slice(liveArgs.indexOf("--record"), liveArgs.indexOf("--record") + 4), ["--record", "instrument", "--job", "ci-agent-egress.yml/images"])
   await executeReplayJob({ ...input }, recording)
   assert.equal(liveArgs.includes("--record"), false)
+  assert.equal(liveArgs.includes("--record-workflow"), false)
   for (const recordJob of ["images", "ci.yml/", "x; rm -rf/job", 1, null]) {
     await assert.rejects(executeReplayJob({ ...input, recordJob }, seams), /<workflow-file>\/<job>/)
+  }
+  for (const recordWorkflow of [".github/workflows/sdk_tests.yml", ".github/workflows/sdk_tests.yml, .github/workflows/install.yaml"]) {
+    const prepared = await executeReplayJob({ ...input, recordWorkflow }, recording)
+    assert.equal(prepared.recordWorkflow, recordWorkflow)
+    assert.deepEqual(liveArgs, ["uv", "--pr", "21570", "--record-workflow", recordWorkflow, "--dry-run"])
+    await executeReplayJob({ ...input, action: "start", signature: prepared.signature, recordWorkflow }, recording)
+    assert.deepEqual(liveArgs, ["uv", "--pr", "21570", "--record-workflow", recordWorkflow])
+  }
+  for (const recordWorkflow of ["sdk_tests.yml", ".github/workflows/../sdk.yml", ".github/workflows/sdk.yml,", 1, null]) {
+    await assert.rejects(executeReplayJob({ ...input, recordWorkflow }, seams), /comma-separated list of \.github\/workflows paths/)
   }
 })
 
