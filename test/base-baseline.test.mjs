@@ -62,6 +62,15 @@ test("push rewriting refuses ambiguous mappings, filters, aliases and invalid br
   for (const invalid of ["", "bad'branch", "-option", "../main", "a//b", "main.lock"]) assert.throws(() => addPushBranch(body, invalid), /plain branch/)
 })
 
+test("alternate-base branch insertion keeps the instrumented block list formatter-clean", () => {
+  const source = body.replace("branches: ['master'] # keep", "branches:\n      - master\n      - release/**")
+  const rewritten = instrumentWorkflow(source, { job: "install" })
+  const plan = planReplay({ ...input, record: "instrument",
+    instrument: { path: workflow, job: "install", ...rewritten } })
+  const { baseWorkflows } = plan.steps.find((step) => step.id === "ensure-base")
+  assert.equal(baseWorkflows[workflow], rewritten.content.replace("      - release/**\n", `      - release/**\n      - '${branch}'\n`))
+})
+
 test("baseline push selection excludes callees, nonmatching paths and branch exclusions", () => {
   for (const callee of ["on: workflow_call\n", "on: [workflow_call]\n", "on:\n  workflow_call:\n"]) {
     assert.equal(addPushBranch(callee, branch), callee)
