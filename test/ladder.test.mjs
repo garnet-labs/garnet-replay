@@ -22,7 +22,7 @@ import { DEFAULT_REVIEWERS, REVIEWERS, REVIEWER_ADAPTERS, competingListeners, pa
 import { isTrustedEvidenceComment, recordStamp, renderEvidenceSection } from "../live/templates/stage2/garnet-evidence-mirror.mjs"
 import { API_REVIEWERS, MENTIONS, SETTLE_MS, settleWaitMs, alreadyRequestedFor, isFinalizedRecordFor, parseReviewers as parseWorkflowReviewers, renderRequestComment, rereviewMarker } from "../live/templates/stage2/garnet-rereview.mjs"
 import { STAGES, ensureTarget, mergeConcurrentRows } from "../lib/ledger.mjs"
-import { keepUat, resolveConsumeTarget, uat } from "../lib/commands.mjs"
+import { consume, keepUat, resolveConsumeTarget, uat } from "../lib/commands.mjs"
 import { PNPM_82_COMMENT, PNPM_84_COMMENT, PNPM_85_COMMENT } from "./fixtures/pnpm-app-comments.mjs"
 
 const SHA_A = "a".repeat(40)
@@ -1609,17 +1609,23 @@ test("status: ladder marks stages done only from their own artifact; next comman
 
 // ---------------------------------------------------------------- consume
 
-test("consume: a head-bound citation counts with a recording check and no Actions evidence check", () => {
+const RECORD_PRODUCER = { user: { login: "garnet-runtime-review[bot]", type: "Bot" }, performed_via_github_app: { id: 1249875 } }
+const readyCheck = (head = SHA_B, at = "2026-09-20T12:00:00Z") => ({
+  name: "Garnet record ready", status: "completed", conclusion: "success",
+  head_sha: head, app: { id: 1249875 }, completed_at: at,
+})
+
+test("consume: a head-bound citation requires the App's readiness check", () => {
   const pr = { headRefOid: SHA_B, author: { login: "dependabot[bot]" }, body: `x\n<!-- garnet:evidence:begin -->\nRuntime evidence (head \`${SHA_B.slice(0, 7)}\`)\n<!-- garnet:evidence:end -->` }
-  const record = { user: { login: "garnet-runtime-review[bot]" }, body: RECORD_BODY }
+  const record = { ...RECORD_PRODUCER, body: RECORD_BODY }
   const none = evaluateConsumption({ pr, comments: [record], reviews: [], checks: [{ name: "Garnet Runtime Visibility", status: "completed", conclusion: "success" }] })
   assert.equal(none.recordBound, true)
   assert.equal(none.mirror, true)
   assert.equal(none.consumed, false)
   const cited = evaluateConsumption({
     pr, comments: [record],
-    reviews: [{ user: { login: "reviewer" }, state: "APPROVED", commit_id: SHA_B, body: `**Runtime grounding** (head \`${SHA_B.slice(0, 7)}\`): one new outbound connection, from the record.` }],
-    checks: [{ name: "Garnet Runtime Visibility", status: "completed", conclusion: "success" }],
+    reviews: [{ user: { login: "reviewer" }, state: "APPROVED", commit_id: SHA_B, submitted_at: "2026-09-20T13:00:00Z", body: `**Runtime grounding** (head \`${SHA_B.slice(0, 7)}\`): one new outbound connection, from the record.` }],
+    checks: [{ name: "Garnet Runtime Visibility", status: "completed", conclusion: "success" }, readyCheck()],
   })
   assert.equal(cited.consumed, true)
   assert.deepEqual(cited.consumers, ["reviewer (review approved)"])
@@ -1630,14 +1636,14 @@ test("consume: a head-bound citation counts with a recording check and no Action
 })
 
 test("consume: an inline finding stays with its original head across a sticky comment edit", () => {
-  const record = { node_id: "IC_record", user: { login: "garnet-runtime-review[bot]" }, body: RECORD_BODY, updated_at: "2026-09-20T13:00:00Z" }
+  const record = { node_id: "IC_record", ...RECORD_PRODUCER, body: RECORD_BODY, updated_at: "2026-09-20T13:00:00Z" }
   const olderBody = RECORD_BODY.replaceAll(SHA_B, SHA_A)
   const later = { diff: RECORD_BODY, editedAt: "2026-09-20T12:10:00Z" }
   const earlier = { diff: olderBody, editedAt: "2026-09-20T12:00:00Z" }
   const finding = {
     user: { login: "devin-ai-integration[bot]" }, original_commit_id: SHA_A, commit_id: SHA_B,
     created_at: "2026-09-20T12:05:00Z",
-    body: `Read this runtime record: https://app.garnet.ai/public/runs/123?profile=00000000-0000-4000-8000-000000000000`,
+    body: `Read the runtime record for ${SHA_A}: https://app.garnet.ai/public/runs/123?profile=00000000-0000-4000-8000-000000000000`,
   }
   const exec = (command, args) => {
     assert.equal(command, "gh")
@@ -1662,6 +1668,7 @@ test("consume: an inline finding stays with its original head across a sticky co
 
   const onOriginalHead = evaluateConsumption({
     pr: { headRefOid: SHA_A }, comments: [{ ...record, body: olderBody }], recordEdits: [later, earlier], reviewComments: [finding],
+    checks: [readyCheck(SHA_A)],
   })
   assert.equal(onOriginalHead.recordAt, earlier.editedAt)
   assert.equal(onOriginalHead.receipts[0].onHead, true)
@@ -1670,22 +1677,23 @@ test("consume: an inline finding stays with its original head across a sticky co
 
 test("consume: REST timestamps do not establish when a body finalized", () => {
   const pr = { headRefOid: SHA_B }
-  const record = { user: { login: "garnet-runtime-review[bot]" }, body: RECORD_BODY, created_at: "2026-09-20T11:00:00Z", updated_at: "2026-09-20T13:00:00Z" }
+  const record = { ...RECORD_PRODUCER, body: RECORD_BODY, created_at: "2026-09-20T11:00:00Z", updated_at: "2026-09-20T13:00:00Z" }
   const reply = { user: { login: "devin-ai-integration[bot]" }, created_at: "2026-09-20T12:05:00Z", body: `Runtime evidence (Garnet, head ${SHA_B.slice(0, 7)}): one new connection.` }
   const result = evaluateConsumption({ pr, comments: [record, reply] })
   assert.equal(result.recordAt, null)
-  assert.equal(result.funnel.consumedHow[0].path, "unknown")
+  assert.equal(result.consumed, false)
+  assert.deepEqual(result.funnel.consumedHow, [])
   assert.match(renderConsumeReport(result, { prUrl: `https://github.com/${FORK}/pull/77` }), /record finalization time unknown/)
 
   const rereview = { body: `<!-- garnet:rereview-sent ${SHA_B} coderabbit -->`, created_at: "2026-09-20T12:01:00Z" }
-  const known = evaluateConsumption({ pr, comments: [record, rereview, reply], recordEdits: RECORD_EDITS })
+  const known = evaluateConsumption({ pr, comments: [record, rereview, reply], recordEdits: RECORD_EDITS, checks: [readyCheck()] })
   assert.equal(known.funnel.rereviewRequested, true)
   assert.equal(known.funnel.consumedHow[0].path, "after-record")
 })
 
 test("consume: weaker receipts are kept per tier without becoming consumption", () => {
   const pr = { headRefOid: SHA_B, author: { login: "dependabot[bot]" }, body: "x" }
-  const record = { user: { login: "garnet-runtime-review[bot]" }, body: RECORD_BODY }
+  const record = { ...RECORD_PRODUCER, body: RECORD_BODY }
   assert.deepEqual(recordDestinations(RECORD_BODY), ["storage.googleapis.com"])
   const result = evaluateConsumption({
     pr, comments: [
@@ -1700,8 +1708,8 @@ test("consume: weaker receipts are kept per tier without becoming consumption", 
     reviews: [{ user: { login: "human" }, state: "COMMENTED", commit_id: SHA_B, body: `Looked at the profile https://app.garnet.ai/public/runs/123?profile=00000000-0000-4000-8000-000000000000 before approving.` }],
     reviewComments: [],
   })
-  assert.equal(result.consumed, true)
-  assert.deepEqual(result.consumers, ["human (review commented)", "devin-ai-integration[bot] (comment)"])
+  assert.equal(result.consumed, false, "untimed reviewer output does not count")
+  assert.deepEqual(result.consumers, [])
   assert.deepEqual(result.signals, { utterance: 1, citation: 1, observation: 1, mention: 2 })
   assert.equal(result.receipts.length, 5)
   const byLogin = Object.fromEntries(result.receipts.map((row) => [row.login, row]))
@@ -1741,14 +1749,14 @@ test("consume: weaker receipts are kept per tier without becoming consumption", 
 test("consume: the funnel records delivery, visibility, re-request, attention, grounding and observation separately; UAT fields start empty", () => {
   const sha7 = SHA_B.slice(0, 7)
   const pr = { headRefOid: SHA_B, author: { login: "dependabot[bot]" }, body: `x\n<!-- garnet:evidence:begin -->\nhead \`${sha7}\`\n<!-- garnet:evidence:end -->` }
-  const record = { user: { login: "garnet-runtime-review[bot]" }, body: RECORD_BODY, created_at: "2026-09-20T12:00:00Z" }
+  const record = { ...RECORD_PRODUCER, body: RECORD_BODY, created_at: "2026-09-20T12:00:00Z" }
   const rereview = { user: { login: "github-actions[bot]" }, created_at: "2026-09-20T12:10:00Z", body: `<!-- garnet:rereview ${SHA_B} -->\nRuntime evidence for head ${sha7} is final.` }
 
   const nothing = evaluateConsumption({ pr: { headRefOid: SHA_B, body: "x" }, comments: [] })
   assert.deepEqual(nothing.funnel, { delivered: false, visible: false, rereviewRequested: false, attention: false, grounded: false, observation: false, consumedHow: [], coldRead: null, decisionImpact: "unknown", attribution: "unknown", valueHypothesis: "unknown" })
 
   const grounded = evaluateConsumption({
-    pr, recordEdits: RECORD_EDITS, comments: [
+    pr, recordEdits: RECORD_EDITS, checks: [readyCheck()], comments: [
       record, rereview,
       { id: 1, user: { login: "coderabbitai[bot]" }, created_at: "2026-09-20T11:00:00Z", body: "No Garnet runtime record yet; reviewing the diff only." },
       { id: 2, user: { login: "devin-ai-integration[bot]" }, created_at: "2026-09-20T12:20:00Z", body: `Runtime evidence (Garnet, head ${sha7}): the installer reached storage.googleapis.com, as the record shows.` },
@@ -1842,7 +1850,7 @@ test("uat: manual fields are written by `replay uat` only, survive a re-check of
 
 test("consume: negative, pre-record and repository-link utterances never advance the pilot", () => {
   const pr = { headRefOid: SHA_B, author: { login: "dependabot[bot]" }, body: "x" }
-  const record = { user: { login: "garnet-runtime-review[bot]" }, body: RECORD_BODY, created_at: "2026-09-20T12:00:00Z" }
+  const record = { ...RECORD_PRODUCER, body: RECORD_BODY, created_at: "2026-09-20T12:00:00Z" }
   const sha7 = SHA_B.slice(0, 7)
 
   const negative = evaluateConsumption({
@@ -1861,7 +1869,7 @@ test("consume: negative, pre-record and repository-link utterances never advance
   }
 
   const early = evaluateConsumption({
-    pr, recordEdits: RECORD_EDITS, comments: [
+    pr, recordEdits: RECORD_EDITS, checks: [readyCheck()], comments: [
       record,
       { id: 4, user: { login: "devin-ai-integration[bot]" }, created_at: "2026-09-20T11:00:00Z", body: `Runtime evidence (Garnet, head ${sha7}): one new connection.` },
       { id: 5, user: { login: "devin-ai-integration[bot]" }, created_at: "2026-09-20T12:30:00Z", body: `Runtime evidence (Garnet, head ${sha7}): one new connection.` },
@@ -1890,11 +1898,12 @@ test("consume: negative, pre-record and repository-link utterances never advance
 test("consume: negative runtime findings stay head-bound; negative permalinks and placeholder-era comments do not", () => {
   const pr = { headRefOid: SHA_B, author: { login: "dependabot[bot]" }, body: "x" }
   const sha7 = SHA_B.slice(0, 7)
-  const record = { user: { login: "garnet-runtime-review[bot]" }, body: RECORD_BODY, created_at: "2026-09-20T12:00:00Z", updated_at: "2026-09-20T12:10:00Z" }
+  const record = { ...RECORD_PRODUCER, body: RECORD_BODY, created_at: "2026-09-20T12:00:00Z", updated_at: "2026-09-20T12:10:00Z" }
   const permalink = "https://app.garnet.ai/public/runs/123?profile=00000000-0000-4000-8000-000000000000"
 
   const findings = evaluateConsumption({
     pr,
+    checks: [readyCheck()],
     comments: [
       record,
       { id: 1, user: { login: "devin-ai-integration[bot]" }, created_at: "2026-09-20T13:00:00Z", body: `Runtime evidence (Garnet, head ${sha7}): no new outbound connections were observed; install completed without failures.` },
@@ -1911,6 +1920,7 @@ test("consume: negative runtime findings stay head-bound; negative permalinks an
 
   const unavailable = evaluateConsumption({
     pr,
+    checks: [readyCheck()],
     comments: [
       record,
       { id: 4, user: { login: "coderabbitai[bot]" }, created_at: "2026-09-20T13:00:00Z", body: `The record at ${permalink} is stale and not available for this head.` },
@@ -1918,8 +1928,8 @@ test("consume: negative runtime findings stay head-bound; negative permalinks an
       { id: 6, user: { login: "devin-ai-integration[bot]" }, created_at: "2026-09-20T13:00:00Z", body: `Read ${permalink}; one new connection.` },
     ],
   })
-  assert.equal(unavailable.consumed, true)
-  assert.deepEqual(unavailable.consumers, ["devin-ai-integration[bot] (comment)"])
+  assert.equal(unavailable.consumed, false, "a profile link alone is not an evidence line or a head citation")
+  assert.deepEqual(unavailable.consumers, [])
   assert.equal(unavailable.receipts.length, 3)
   assert.equal(unavailable.receipts[0].headBound, false)
   assert.ok(unavailable.receipts[0].matched.includes("reports no evidence"))
@@ -1927,7 +1937,7 @@ test("consume: negative runtime findings stay head-bound; negative permalinks an
   assert.equal(unavailable.receipts[2].headBound, true)
 
   const placeholder = evaluateConsumption({
-    pr, recordEdits: [{ ...RECORD_EDITS[0], editedAt: "2026-09-20T12:10:00Z" }],
+    pr, checks: [readyCheck(SHA_B, "2026-09-20T12:10:00Z")], recordEdits: [{ ...RECORD_EDITS[0], editedAt: "2026-09-20T12:10:00Z" }],
     comments: [
       record,
       { id: 7, user: { login: "devin-ai-integration[bot]" }, created_at: "2026-09-20T12:05:00Z", body: `Runtime evidence (Garnet, head ${sha7}): one new connection.` },
@@ -1938,6 +1948,58 @@ test("consume: negative runtime findings stay head-bound; negative permalinks an
   assert.equal(placeholder.receipts[0].headBound, false)
   assert.ok(placeholder.receipts[0].matched.includes("written before the record"))
   assert.equal(placeholder.receipts[1].headBound, true)
+})
+
+test("consume: Devin Review's exported findings prove a no-actionable-findings review after the check", () => {
+  const record = { ...RECORD_PRODUCER, body: RECORD_BODY.replace('"changed":1,"added":1', '"outcome":"changed","changed":0,"added":0,"backgroundAdded":1') }
+  const evidence = `Garnet evidence: head ${SHA_B} · outcome changed · workload changed 0/added 0/removed 0`
+  const correct = { headSha: SHA_B, acceptedAt: "2026-09-20T12:00:01Z", findingsText: `No workload change; runner background only\n${evidence}` }
+  const input = { pr: { headRefOid: SHA_B, author: { login: "devin-ai-integration[bot]" } }, comments: [record], checks: [readyCheck()] }
+  const check = (run, overrides = {}) => evaluateConsumption({ ...input, devinReviewFindings: [run], ...overrides })
+  const later = check(correct)
+  assert.deepEqual(later.consumers, ["Devin Review (API findings)"])
+  assert.equal(later.receipts[0].tier, RECEIPT_TIERS.UTTERANCE)
+  assert.equal(later.funnel.consumedHow[0].path, "after-record")
+  for (const bad of [
+    { ...correct, headSha: SHA_A },
+    { ...correct, acceptedAt: "2026-09-20T12:00:00Z" },
+    { ...correct, acceptedAt: "2026-09-20T11:59:59Z", startedAt: correct.acceptedAt },
+    { ...correct, findingsText: evidence.replace("outcome changed", "outcome unchanged") },
+    { ...correct, findingsText: `${evidence}\n${evidence}` },
+    { ...correct, findingsText: `Garnet evidence: head ${SHA_B} · record missing` },
+  ]) assert.equal(check(bad).consumed, false)
+  assert.equal(check(correct, { checks: [readyCheck(SHA_A)] }).consumed, false)
+  assert.equal(check(correct, { checks: [{ ...readyCheck(), app: { id: 1 } }] }).consumed, false)
+  assert.equal(check(correct, { comments: [{ ...record, performed_via_github_app: { id: 1 } }] }).consumed, false)
+  assert.match(renderConsumeReport(check({ ...correct, acceptedAt: "2026-09-20T11:59:59Z" }), { prUrl: `https://github.com/${FORK}/pull/77` }), /Devin Review \| no \| ran before record/)
+  assert.match(renderConsumeReport(later, { prUrl: `https://github.com/${FORK}/pull/77` }), /Bugbot \| no \| not installed/)
+})
+
+test("consume: passes normalized Devin API findings from the CLI file through to the ledger", () => {
+  const dir = mkdtempSync(join(tmpdir(), "review-findings-"))
+  const path = join(dir, "findings.json")
+  try {
+    const record = { ...RECORD_PRODUCER, body: RECORD_BODY.replace('"changed":1', '"outcome":"changed","changed":1') }
+    writeFileSync(path, JSON.stringify([{ headSha: SHA_B, startedAt: "2026-09-20T12:00:05Z", findingsText: `Garnet evidence: head ${SHA_B} · outcome changed · workload changed 1/added 1/removed 0` }]))
+    const url = `https://github.com/${FORK}/pull/999999`
+    const exec = (_cmd, args) => {
+      if (args[0] === "pr" && args[1] === "view") return JSON.stringify({ headRefOid: SHA_B })
+      if (args[1].endsWith("/issues/999999/comments")) return JSON.stringify([record])
+      if (args.at(-1).includes("/check-runs?")) return JSON.stringify([{ check_runs: [readyCheck()] }])
+      if (args[1].includes("/pulls/999999/")) return "[]"
+      assert.fail(args.join(" "))
+    }
+    const saved = []
+    const result = consume([url, "--devin-review-findings", path], { exec, save: (target) => saved.push(target), log: () => {} })
+    assert.equal(result.result.consumed, true)
+    assert.equal(saved[0].consumption.find((row) => row.forkPr === 999999).checkAt, readyCheck().completed_at)
+    rmSync(result.path)
+    rmSync(result.rawPath)
+    writeFileSync(path, "{}")
+    assert.throws(() => consume([url, "--devin-review-findings", path], { exec }), /must be an array/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 // ---------------------------------------------------------------- verify
@@ -2209,7 +2271,7 @@ test("consume: a mirror that names the head but copied an earlier register is st
   assert.equal(mirrorStaleness("head only", live), null, "no register to compare")
   assert.equal(mirrorStaleness(copied, null), null)
   const pr = { headRefOid: HEAD40, author: { login: "dependabot[bot]" }, body: `x\n${copied}` }
-  const result = evaluateConsumption({ pr, comments: [{ user: { login: "garnet-runtime-review[bot]" }, body: live, created_at: "2026-09-20T12:00:00Z" }] })
+  const result = evaluateConsumption({ pr, comments: [{ ...RECORD_PRODUCER, body: live, created_at: "2026-09-20T12:00:00Z" }] })
   assert.equal(result.mirror, false)
   assert.equal(result.funnel.visible, false)
   assert.match(result.findings.find((row) => row.kind === "mirror").detail, /stale/)
