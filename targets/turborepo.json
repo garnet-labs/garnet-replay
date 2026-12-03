@@ -1,0 +1,198 @@
+{
+  "slug": "turborepo",
+  "upstream": "vercel/turborepo",
+  "fork": "garnet-labs/turborepo",
+  "record": null,
+  "workload": {
+    "name": "JS package install, build and tests",
+    "paths": [
+      "package.json",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "apps/docs/package.json",
+      "packages/**"
+    ]
+  },
+  "notes": [],
+  "observations": [
+    {
+      "evidence_class": "candidate-evidence",
+      "upstreamPr": 15175,
+      "title": "chore(deps): Update dependency @vercel/geistdocs to v3.1.2",
+      "author": "vercel-gh-bot-2[bot]",
+      "bot": false,
+      "state": "MERGED",
+      "createdAt": "2026-12-01T18:33:46Z",
+      "kind": "dependency",
+      "transition": null,
+      "files": 2,
+      "paths": [
+        "apps/docs/package.json",
+        "pnpm-lock.yaml"
+      ],
+      "gap": {
+        "total": 14,
+        "reasons": [
+          {
+            "id": "no-record",
+            "points": 3,
+            "reason": "no runtime record exists for this change"
+          },
+          {
+            "id": "install-surface",
+            "points": 3,
+            "reason": "install-time execution surface changed"
+          },
+          {
+            "id": "lockfile",
+            "points": 2,
+            "reason": "lockfile delta"
+          },
+          {
+            "id": "manifest",
+            "points": 1,
+            "reason": "manifest changed"
+          },
+          {
+            "id": "dependency-only",
+            "points": 2,
+            "reason": "dependency-only diff, nothing else to read"
+          },
+          {
+            "id": "workload-surface",
+            "points": 3,
+            "reason": "touches JS package install, build and tests workload surface"
+          }
+        ]
+      },
+      "observedAt": "2026-12-03T04:06:39.048Z"
+    },
+    {
+      "evidence_class": "candidate-evidence",
+      "upstreamPr": 15106,
+      "title": "feat: Add @turbo/trace, plugins that run the tests turbo trace selects in jest and vitest",
+      "author": "cramforce",
+      "bot": false,
+      "state": "MERGED",
+      "createdAt": "2026-11-21T00:19:00Z",
+      "kind": "install-surface",
+      "transition": null,
+      "files": 24,
+      "paths": [
+        "apps/docs/content/docs/reference/meta.json",
+        "apps/docs/content/docs/reference/turbo-trace.mdx",
+        "packages/turbo-releaser/src/config.ts",
+        "packages/turbo-releaser/src/publish.test.ts",
+        "packages/turbo-trace/.gitignore",
+        "packages/turbo-trace/LICENSE",
+        "packages/turbo-trace/README.md",
+        "packages/turbo-trace/__tests__/runners.test.ts",
+        "packages/turbo-trace/__tests__/selection.test.ts",
+        "packages/turbo-trace/jest.config.js",
+        "packages/turbo-trace/package.json",
+        "packages/turbo-trace/scripts/test-runners.sh",
+        "packages/turbo-trace/src/bin.ts",
+        "packages/turbo-trace/src/index.ts",
+        "packages/turbo-trace/src/jest.ts",
+        "packages/turbo-trace/src/jest/filter.ts",
+        "packages/turbo-trace/src/selection.ts",
+        "packages/turbo-trace/src/vitest.ts",
+        "packages/turbo-trace/tsconfig.build.json",
+        "packages/turbo-trace/tsconfig.json",
+        "packages/turbo-trace/tsdown.config.ts",
+        "packages/turbo-trace/turbo.json",
+        "pnpm-lock.yaml",
+        "scripts/validate-release-pr.mjs"
+      ],
+      "gap": {
+        "total": 13,
+        "reasons": [
+          {
+            "id": "no-record",
+            "points": 3,
+            "reason": "no runtime record exists for this change"
+          },
+          {
+            "id": "install-surface",
+            "points": 3,
+            "reason": "install-time execution surface changed"
+          },
+          {
+            "id": "lockfile",
+            "points": 2,
+            "reason": "lockfile delta"
+          },
+          {
+            "id": "manifest",
+            "points": 1,
+            "reason": "manifest changed"
+          },
+          {
+            "id": "wide",
+            "points": 1,
+            "reason": "wide change surface (more than 20 files)"
+          },
+          {
+            "id": "workload-surface",
+            "points": 3,
+            "reason": "touches JS package install, build and tests workload surface"
+          }
+        ]
+      },
+      "observedAt": "2026-12-03T04:06:39.048Z"
+    },
+    {
+      "evidence_class": "candidate-evidence",
+      "upstreamPr": 14888,
+      "title": "fix: Anchor framework env wildcards in no-undeclared-env-vars",
+      "author": "RaphaelFakhri",
+      "bot": false,
+      "state": "MERGED",
+      "createdAt": "2026-10-25T08:02:54Z",
+      "kind": "code",
+      "transition": null,
+      "files": 4,
+      "paths": [
+        "packages/eslint-plugin-turbo/__tests__/lib/no-undeclared-env-vars/framework-inference/no-undeclared-env-vars.commonjs.test.ts",
+        "packages/eslint-plugin-turbo/__tests__/lib/no-undeclared-env-vars/framework-inference/no-undeclared-env-vars.module.test.ts",
+        "packages/eslint-plugin-turbo/lib/rules/no-undeclared-env-vars.ts",
+        "packages/eslint-plugin-turbo/lib/utils/wildcard-processing.ts"
+      ],
+      "gap": {
+        "total": 6,
+        "reasons": [
+          {
+            "id": "no-record",
+            "points": 3,
+            "reason": "no runtime record exists for this change"
+          },
+          {
+            "id": "workload-surface",
+            "points": 3,
+            "reason": "touches JS package install, build and tests workload surface"
+          }
+        ]
+      },
+      "observedAt": "2026-12-03T04:06:39.048Z"
+    }
+  ],
+  "replays": [],
+  "evidence": [],
+  "cohorts": [],
+  "consumption": [],
+  "stage2": {
+    "state": "unstarted"
+  },
+  "ladder": {
+    "4": {
+      "state": "unstarted"
+    },
+    "5": {
+      "state": "unstarted"
+    },
+    "6": {
+      "state": "unstarted"
+    }
+  },
+  "stage": 0
+}

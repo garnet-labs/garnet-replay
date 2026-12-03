@@ -67,11 +67,11 @@ jobs:
           gh run download "$PLAN_RUN" --repo "$GITHUB_REPOSITORY" --name replay-job --dir "$RUNNER_TEMP/prepared"
       - name: Authenticate git with the fork token
         env:
-          GH_TOKEN: ${{ secrets.REPLAY_FORK_TOKEN }}
+          GH_TOKEN: ${{ secrets.SHADOW_MIRROR_TOKEN || secrets.REPLAY_FORK_TOKEN }}
         run: gh auth setup-git
       - name: Run the canonical replay job
         env:
-          GH_TOKEN: ${{ secrets.REPLAY_FORK_TOKEN }}
+          GH_TOKEN: ${{ secrets.SHADOW_MIRROR_TOKEN || secrets.REPLAY_FORK_TOKEN }}
           REPLAY_ACTION: ${{ inputs.action }}
           REPLAY_TWO_COMMIT: ${{ inputs.two_commit }}
           REPLAY_SLUG: ${{ inputs.slug }}
