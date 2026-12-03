@@ -778,6 +778,41 @@ test("livePr: a changed recording workflow uses the upstream base even when the 
   }
 })
 
+test("livePr: Sentry's one-commit alternate-base replay pins only the recorded job to x86", async () => {
+  const fallback = liveExec({ recording: false })
+  const path = ".github/workflows/build.yml"
+  const workflow = [
+    "on: [push, pull_request]",
+    "jobs:",
+    "  setup:",
+    "    runs-on: ubuntu-24.04-arm",
+    "    steps:",
+    "      - run: npm ci",
+    "  job_node_unit_tests:",
+    "    needs: setup",
+    "    runs-on: ubuntu-24.04-arm",
+    "    steps:",
+    "      - run: npm test",
+    "  unrelated:",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - run: npm run e2e",
+    "",
+  ].join("\n")
+  const exec = (command, args) => {
+    if (args[1]?.includes(`/contents/${path}?`)) return workflow
+    if (args[1]?.includes("/contents/.github/dependabot.yml")) return JSON.stringify({ type: "file" })
+    return fallback(command, args.map((arg) => arg.replace("garnet-labs/sentry-javascript", FORK)))
+  }
+  const { plan } = await livePr(["sentry-javascript", "--pr", "501", "--record", "instrument", "--job", "build.yml/job_node_unit_tests", "--base-branch", "review/base", "--ecosystem", "npm", "--dry-run"], { exec, log: () => {}, save: () => assert.fail("dry run must not save") })
+  const carried = plan.steps.find((step) => step.id === "ensure-base").baseWorkflows[path]
+  assert.match(carried, /^  setup:\n    runs-on: ubuntu-24\.04-arm$/m)
+  assert.match(carried, /^  job_node_unit_tests:\n(?:    [^\n]*\n)*    runs-on: ubuntu-24\.04$/m)
+  assert.doesNotMatch(carried, /^  unrelated:/m)
+  assert.equal(plan.singleCommit, true)
+  assert.equal(plan.steps.some((step) => step.kind === "write-local" && step.writeFileContent?.file.endsWith(path)), false)
+})
+
 test("livePr: onboarded fork plans a pure single-commit replay", async () => {
   const result = await livePr(["posthog", "--pr", "501", "--dry-run"], { exec: liveExec({ recording: true }), log: () => {}, save: () => assert.fail("dry run must not save") })
   assert.equal(result.executed, false)
