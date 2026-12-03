@@ -1,6 +1,6 @@
 {
   "repository": "garnet-labs/garnet-runtime-review-mcp",
-  "sha": "00224f46fb920c0685adb523620a9bfb5e648d93",
+  "sha": "4cb76c245f7153bd2f9ff452c878e67f82f25cc4",
   "files": {
     ".coderabbit.yaml": {
       "source": "examples/reviewers/.coderabbit.yaml",
