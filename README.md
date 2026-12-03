@@ -138,6 +138,7 @@ the question needs an exact-head before/after pair. The pnpm result:
 
 Latest state and the exact operator commands: [docs/state-2026-11-20.md](docs/state-2026-11-20.md).
 Use the hosted `replay` workflow (GitHub-hosted runner) for third-party forks; the local `--work` paths are for Garnet-authored repositories only.
+Hosted replays open new fork pull requests as drafts by default. To open one ready for review, set `draft=false` on both `prepare` and `start`. This does not change the draft state of an existing pull request.
 
 - Harness: all seven ladder commands, the `verify` share gate, identity and
   duplicate-admission guards, and the offline suite (`npm test`) are in place.

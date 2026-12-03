@@ -23,6 +23,9 @@ try {
   const rawTwoCommit = process.env.REPLAY_TWO_COMMIT ?? "false"
   if (!["true", "false"].includes(rawTwoCommit)) throw new Error("two_commit must be true or false.")
   const two_commit = rawTwoCommit === "true"
+  const rawDraft = process.env.REPLAY_DRAFT ?? "true"
+  if (!["true", "false"].includes(rawDraft)) throw new Error("draft must be true or false.")
+  const draft = rawDraft === "true"
   if (action !== "prepare" && action !== "start") throw new Error("The replay action must be prepare or start.")
   assertSlug(slug)
   if (!/^[1-9]\d*$/.test(number ?? "")) throw new Error("The pull request number is invalid.")
@@ -34,6 +37,7 @@ try {
     const prepared = JSON.parse(readFileSync(planFile, "utf8"))
     preparedTwoCommit = prepared.two_commit ?? false
     if (two_commit !== preparedTwoCommit) throw new Error("two_commit differs from the prepared plan. Prepare it again.")
+    if (draft !== (prepared.draft ?? true)) throw new Error("draft differs from the prepared plan. Prepare it again.")
     if (prepared.state !== "prepared" || prepared.slug !== slug || prepared.number !== job.number || !/^[0-9a-f]{64}$/.test(prepared.signature ?? "")) {
       throw new Error("The prepared plan does not match this replay. Prepare it again.")
     }
@@ -51,7 +55,7 @@ try {
     if (recordWorkflow !== plannedRecordWorkflow) throw new Error("The record workflow differs from the prepared plan's. Prepare it again.")
   }
   write()
-  const result = await executeReplayJob({ action, slug, number: job.number, signature, root: join(ROOT, "public"), baseBranch: base, branch, two_commit, preparedTwoCommit, recordJob, recordWorkflow }, {
+  const result = await executeReplayJob({ action, slug, number: job.number, signature, root: join(ROOT, "public"), baseBranch: base, branch, two_commit, preparedTwoCommit, draft, recordJob, recordWorkflow }, {
     save: async () => {},
     progress: (delta) => {
       if (delta.line !== undefined) {

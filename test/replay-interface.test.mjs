@@ -269,6 +269,18 @@ test("execution stops on moved plans and verifies the recorded head before savin
   }
   await assert.rejects(executeReplayJob({ ...input, action: "start", two_commit: true, preparedTwoCommit: false }, seams), /differs from the prepared plan/)
   await assert.rejects(executeReplayJob({ ...input, action: "start", two_commit: false, preparedTwoCommit: true }, seams), /differs from the prepared plan/)
+  for (const draft of [undefined, true, false]) {
+    const forwarding = { ...seams, live: async (args, opts) => {
+      liveArgs = args
+      return seams.live(args, opts)
+    } }
+    const prepared = await executeReplayJob({ ...input, draft }, forwarding)
+    assert.equal(prepared.draft, draft ?? true)
+    assert.equal(liveArgs.includes("--no-draft"), draft === false)
+    await executeReplayJob({ ...input, action: "start", signature: prepared.signature, draft }, forwarding)
+    assert.equal(liveArgs.includes("--no-draft"), draft === false)
+  }
+  await assert.rejects(executeReplayJob({ ...input, draft: "false" }, seams), /draft must be a boolean/)
   const recording = { ...seams, live: async (args, opts) => { liveArgs = args; return seams.live(args, opts) } }
   const recorded = await executeReplayJob({ ...input, recordJob: "ci-agent-egress.yml/images" }, recording)
   assert.equal(recorded.recordJob, "ci-agent-egress.yml/images")
