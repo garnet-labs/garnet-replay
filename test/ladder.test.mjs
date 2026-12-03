@@ -1975,6 +1975,29 @@ test("consume: Devin Review's exported findings prove a no-actionable-findings r
   assert.match(renderConsumeReport(later, { prUrl: `https://github.com/${FORK}/pull/77` }), /Bugbot \| no \| not installed/)
 })
 
+test("consume: a Devin Review finding anchored to a changed line counts through its GitHub comment", () => {
+  const record = { ...RECORD_PRODUCER, body: RECORD_BODY.replace('"changed":1', '"outcome":"changed","changed":1') }
+  const inline = {
+    user: { login: "devin-ai-integration[bot]" },
+    created_at: "2026-09-20T12:00:05Z",
+    original_commit_id: SHA_B,
+    commit_id: SHA_B,
+    path: "index.js",
+    line: 3,
+    side: "RIGHT",
+    body: `<!-- devin-review-comment {"file_path":"index.js","start_line":3,"end_line":3,"side":"RIGHT","kind":"reviewer"} -->\n\n⚡ **Garnet Runtime Review**\n\nGarnet evidence: head ${SHA_B} · outcome changed · workload changed 1/added 1/removed 0`,
+  }
+  const check = (reviewComment) => evaluateConsumption({
+    pr: { headRefOid: SHA_B }, comments: [record], checks: [readyCheck()], reviewComments: [reviewComment],
+  })
+  const result = check(inline)
+  assert.deepEqual(result.consumers, ["devin-ai-integration[bot] (comment)"])
+  assert.equal(result.receipts[0].kind, "review-comment")
+  assert.equal(result.receipts[0].qualifies, true)
+  assert.equal(check({ ...inline, original_commit_id: SHA_A }).consumed, false)
+  assert.equal(check({ ...inline, created_at: "2026-09-20T11:59:59Z" }).consumed, false)
+})
+
 test("consume: passes normalized Devin API findings from the CLI file through to the ledger", () => {
   const dir = mkdtempSync(join(tmpdir(), "review-findings-"))
   const path = join(dir, "findings.json")
@@ -1992,6 +2015,7 @@ test("consume: passes normalized Devin API findings from the CLI file through to
     const saved = []
     const result = consume([url, "--devin-review-findings", path], { exec, save: (target) => saved.push(target), log: () => {} })
     assert.equal(result.result.consumed, true)
+    assert.deepEqual(result.result.consumers, ["Devin Review (API findings)"])
     assert.equal(saved[0].consumption.find((row) => row.forkPr === 999999).checkAt, readyCheck().completed_at)
     rmSync(result.path)
     rmSync(result.rawPath)
