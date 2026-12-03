@@ -22,6 +22,8 @@ const run = { id: 10, event: "push", head_branch: branch, head_sha: sha, path: w
 const profileId = "01234567-1234-1234-1234-0123456789ab"
 const profileLog = `Garnet Execution Profile report: https://app.garnet.ai/public/runs/10?profile=${profileId}`
 const profile = { run: { repository: input.fork, run_id: "10", profile_id: profileId, commit_sha: sha } }
+const jobSuffix = " (record-job-install)"
+const jobMarker = "(${{ strategy.job-index || 0 }}/${{ strategy.job-total || 1 }})" + jobSuffix
 
 async function profileFetch() {
   return new Response(JSON.stringify({ profile }))
@@ -68,7 +70,22 @@ test("alternate-base branch insertion keeps the instrumented block list formatte
   const plan = planReplay({ ...input, record: "instrument",
     instrument: { path: workflow, job: "install", ...rewritten } })
   const { baseWorkflows } = plan.steps.find((step) => step.id === "ensure-base")
-  assert.equal(baseWorkflows[workflow], rewritten.content.replace("      - release/**\n", `      - release/**\n      - '${branch}'\n`))
+  assert.equal(baseWorkflows[workflow], rewritten.content
+    .replace("      - release/**\n", `      - release/**\n      - '${branch}'\n`)
+    .replace("  install:\n", `  install:\n    name: ${jobMarker}\n`))
+})
+
+test("scoped base marks only the chosen job's display name", () => {
+  const display = "Node (${{ matrix.node }}) Unit Tests (${{ matrix.shard }}/2)"
+  for (const quote of ["", "'", '"']) {
+    const name = `    name: ${quote}${display}${quote} # keep`
+    const source = body.replace("  install:\n", `  install:\n${name}\n`)
+    const rewritten = instrumentWorkflow(source, { job: "install" })
+    const plan = planReplay({ ...input, record: "instrument", instrument: { path: workflow, job: "install", ...rewritten } })
+    const { baseWorkflows } = plan.steps.find((step) => step.id === "ensure-base")
+    const expected = `    name: ${jobMarker} # keep`
+    assert.equal(baseWorkflows[workflow], addPushBranch(rewritten.content.replace(name, expected), branch))
+  }
 })
 
 test("baseline push selection excludes callees, nonmatching paths and branch exclusions", () => {
@@ -197,6 +214,48 @@ test("baseline waiting succeeds, skips sleeping for existing success, stops fail
   assert.match((await wait([ready], { jobError: new Error("HTTP 403 jobs") })).result.detail, /HTTP 403 jobs/)
 })
 
+test("scoped baseline requires exact profiles from every original selected shard, not the whole workflow", async () => {
+  const action = `Run garnet-org/action@${"a".repeat(40)}`
+  const first = { ...run.jobs[0], name: `(0/2)${jobSuffix}`,
+    steps: [action, "Run unit tests", `Post ${action}`].map((name) => ({ name, status: "completed", conclusion: "success" })) }
+  const second = { ...first, id: 43, name: `(1/2)${jobSuffix}` }
+  const unrelated = { ...first, id: 44, name: "Integration Tests", conclusion: "failure" }
+  const secondId = "01234567-1234-1234-1234-0123456789ac"
+  for (const mode of ["ready", "unsettled workflow", "pending shard", "missing shard in flight", "missing shard", "duplicate shard", "cancelled run", "no selected jobs", "failed shard", "skipped shard", "initialization failure", "failed workload step", "skipped sensor", "missing post step", "incomplete API", "missing profile", "duplicate profile", "wrong SHA"]) {
+    const selected = mode === "no selected jobs" ? [] : [first, {
+      ...second,
+      name: mode === "duplicate shard" ? first.name : second.name,
+      status: mode === "pending shard" ? "in_progress" : "completed",
+      conclusion: ["failed shard", "initialization failure"].includes(mode) ? "failure" : mode === "skipped shard" ? "skipped" : "success",
+      steps: mode === "initialization failure" ? [] : mode === "missing post step" ? second.steps.slice(0, 2)
+        : second.steps.map((step, index) => index === 0 && mode === "skipped sensor" ? { ...step, conclusion: "skipped" }
+          : index === 1 && mode === "failed workload step" ? { ...step, conclusion: "failure" } : step),
+    }]
+    const jobs = [...selected.slice(0, mode.startsWith("missing shard") ? 1 : selected.length), unrelated]
+    const result = await waitForBaseRecord({ fork: input.fork, branch, sha, workflows: [workflow], jobSuffix,
+      timeoutMs: 0, now: () => 0, fetchImpl: async (url) => {
+        const id = new URL(url).searchParams.get("profile")
+        const commit_sha = mode === "wrong SHA" && id === secondId ? "b".repeat(40) : sha
+        return new Response(JSON.stringify({ profile: { run: { ...profile.run, profile_id: id, commit_sha } } }))
+      }, exec: (_command, args) => {
+        const path = args.at(-1)
+        if (path.endsWith("/42/logs")) return profileLog
+        if (path.endsWith("/43/logs")) return mode === "missing profile" ? "" : mode === "duplicate profile" ? profileLog : profileLog.replace(profileId, secondId)
+        assert.ok(!path.endsWith("/logs"), "unrelated recorder must not count")
+        if (path.includes("/jobs?")) {
+          assert.match(path, /\/attempts\/1\/jobs\?/)
+          return JSON.stringify([{ total_count: jobs.length + Number(mode === "incomplete API"), jobs }])
+        }
+        return JSON.stringify([{ workflow_runs: [{ ...run, run_attempt: 2,
+          status: ["unsettled workflow", "pending shard", "missing shard in flight"].includes(mode) ? "in_progress" : "completed",
+          conclusion: mode === "cancelled run" ? "cancelled" : "failure" }] }])
+      } })
+    const pending = ["pending shard", "missing shard in flight", "incomplete API", "missing profile", "duplicate profile", "wrong SHA"]
+    assert.equal(result.state, ["ready", "unsettled workflow"].includes(mode) ? "recorded" : pending.includes(mode) ? "pending" : "failed", mode)
+    if (mode === "ready") for (const id of [profileId, secondId]) assert.ok(result.detail.includes(id))
+  }
+})
+
 test("uploaded baseline profile identity rejects other repositories, runs, refs, profiles and commits", () => {
   const matches = (value) => baseProfileMatches({ profile: value, repository: input.fork, runId: 10, profileId, branch, sha })
   assert.equal(matches(profile), true)
@@ -308,7 +367,8 @@ test("alternate-base instrumentation preserves Unicode and records before publis
   assert.deepEqual(ensure.carry, [workflow, callee])
   assert.deepEqual(ensure.copyPaths, [])
   assert.equal(ensure.baseWorkflows[callee], calleeBody)
-  assert.equal(ensure.baseWorkflows[workflow], addPushBranch(rewritten.content, branch))
+  assert.equal(ensure.baseWorkflows[workflow], addPushBranch(rewritten.content.replace("  install:\n", `  install:\n    name: ${jobMarker}\n`), branch))
+  assert.equal(plan.steps.find((step) => step.id === "wait-base-record").jobSuffix, jobSuffix)
   assert.match(ensure.baseWorkflows[workflow], /Record — ⚠/)
   assert.ok(ids.indexOf("ensure-base") < ids.indexOf("wait-base-record") && ids.indexOf("wait-base-record") < ids.indexOf("branch"))
   assert.deepEqual(plan.steps.filter((step) => step.args?.includes("commit")).map((step) => step.id), ["change-commit"])
