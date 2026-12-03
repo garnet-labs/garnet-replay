@@ -1043,9 +1043,11 @@ test("setup: Bun rejects malformed packageManager values without producing a pla
 
 test("setup: already-onboarded fork inventories the identical kit without writes", async () => {
   const lines = []
-  const result = await setup(["posthog", "--dry-run"], { exec: liveExec({ recording: true }), log: (line) => lines.push(line), save: () => assert.fail("must not save") })
+  const fallback = liveExec({ recording: true })
+  const exec = (cmd, args) => args[1]?.includes("/pulls?") ? "[]" : fallback(cmd, args)
+  const result = await setup(["posthog", "--dry-run"], { exec, log: (line) => lines.push(line), save: () => assert.fail("must not save") })
   assert.equal(result[0].grounded, true)
-  assert.ok(lines.some((line) => /garnet-labs\/posthog \| 0 \| 5 \| 0 \| 0 \| 0/.test(line)))
+  assert.ok(lines.some((line) => /garnet-labs\/posthog \| 0 \| 2 \| 0 \| 0 \| 0/.test(line)))
 })
 
 test("setup: plans a single onboarding commit via dry run", async () => {

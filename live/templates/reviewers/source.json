@@ -1,26 +1,26 @@
 {
   "repository": "garnet-labs/garnet-runtime-review-mcp",
-  "sha": "4253b0e490582e6f77c7ca368bb6006abd5beb7d",
+  "sha": "00224f46fb920c0685adb523620a9bfb5e648d93",
   "files": {
     ".coderabbit.yaml": {
       "source": "examples/reviewers/.coderabbit.yaml",
-      "sha256": "dd637f0834292abda3fe77e7845e08162d7304a3aa0c960f3cb547919b020c15"
+      "sha256": "c1d8b1b77513ba11be156c7674272d552fb3f6054ff766bf42ef6b4a891bd869"
     },
     ".pr_agent.toml": {
       "source": "examples/reviewers/.pr_agent.toml",
-      "sha256": "a65ff52d987bd6516223963ee0dda95df54785a94ea46eb8854ab016806d02f0"
+      "sha256": "a7941c74481e2dd7406824e6fec7e6e25f75c8b3c777a2b9f0e100dbcbf56b75"
     },
     "greptile.json": {
       "source": "examples/reviewers/greptile.json",
-      "sha256": "d1bf00feeb51a40cca9651b7bb98bb9ed929e20be51ecb74601271e0534390b2"
+      "sha256": "00ec7c5e9c7bd6d761a5973aaf2113c5a6096b406c9a544170f83e18d7668c54"
     },
     "REVIEW.md": {
       "source": "examples/reviewers/REVIEW.md",
-      "sha256": "995adacdd28b89e4b1f62588c4bec210504098cdc846a2a9410ae7acd0c6b4dd"
+      "sha256": "a0bef71fd724619cea870db5068fc56552487d127f0d04f22636ad2aa0e5da81"
     },
     "SKILL.md": {
       "source": "skills/garnet-runtime-review/SKILL.md",
-      "sha256": "138032144b560d730ffbfc01fda0868efa6d0083a2acf1f97084e1866f24d18f"
+      "sha256": "3909766b7506186eda4cd4b7b935f3794010fc0ed4b05ee62d93f32f0b6c3343"
     }
   }
 }

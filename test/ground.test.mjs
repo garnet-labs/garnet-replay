@@ -14,7 +14,7 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "4253b0e490582e6f77c7ca368bb6006abd5beb7d")
+  assert.equal(KIT_SOURCE.sha, "00224f46fb920c0685adb523620a9bfb5e648d93")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
@@ -214,7 +214,8 @@ test("grounding upgrades the cbc0ebe kit: exact bytes are replaced and its parag
   assert.equal(state.files[".pr_agent.toml"], prAgent.replace(paragraph, canonicalParagraph()))
   assert.equal(state.files["REVIEW.md"], markdown.replace(paragraph, canonicalParagraph()))
   assert.equal(JSON.parse(state.files["greptile.json"]).instructions, greptile.instructions)
-  for (const body of Object.values(state.files)) {
+  for (const [path, content] of Object.entries(state.files)) {
+    const body = path === "greptile.json" ? JSON.parse(content).customContext.other[0].content : content
     assert.equal(body.includes(paragraph), false)
     assert.equal(body.split(canonicalParagraph()).length - 1, 1)
   }
@@ -436,12 +437,14 @@ test("ground dry-run is read-only and reports conflicts instead of writing parti
   const exec = (cmd, args) => {
     assert.equal(cmd, "gh")
     assert.equal(args[0], "api")
+    if (args[1].includes("/pulls?")) return "[]"
     if (args[1].includes("/git/trees/")) return '{"tree":[{"path":".greptile","type":"tree"}],"sha":"tree"}'
     return '{"default_branch":"main"}'
   }
   const rows = await ground(["posthog", "--dry-run"], { exec, log: (line) => lines.push(line), save: () => assert.fail("dry-run wrote ledger") })
   assert.equal(rows[0].conflict, false)
-  assert.match(lines.join("\n"), /6 \| 0 \| 0 \| 0 \| 0/)
+  assert.match(lines.join("\n"), /2 \| 0 \| 0 \| 0 \| 0/)
+  assert.match(lines.join("\n"), /Greptile: not installed/)
   await assert.rejects(ground([], { log: () => {} }), /requires/)
   await assert.rejects(ground(["posthog", "--dry-run"], { exec: () => { throw new Error("HTTP 500") }, log: () => {} }), /HTTP 500/)
 })
@@ -490,7 +493,7 @@ test("setup stages exact ignored reviewer paths without force-adding other onboa
 test("ground proposes one guarded onboarding PR and saves pending, not grounded", async () => {
   const plans = []
   const saved = []
-  const exec = (_cmd, args) => args[1].includes("/git/trees/")
+  const exec = (_cmd, args) => args[1].includes("/pulls?") ? "[]" : args[1].includes("/git/trees/")
     ? '{"tree":[],"sha":"snapshot-tree"}'
     : '{"default_branch":"main","parent":{"full_name":"PostHog/posthog"}}'
   await ground(["posthog"], {
@@ -498,19 +501,22 @@ test("ground proposes one guarded onboarding PR and saves pending, not grounded"
     execute: async (plan) => { plans.push(plan); return { forkPr: 99 } },
   })
   assert.equal(plans.length, 1)
-  assert.equal(plans[0].files.length, 5)
+  assert.deepEqual(plans[0].files, ["REVIEW.md", ".agents/skills/garnet-runtime-review/SKILL.md"])
   assert.ok(plans[0].steps.find((step) => step.id === "ground-snapshot").args.includes("snapshot-tree"))
   assert.equal(saved[0].grounding.state, "pending")
   assert.equal(saved[0].grounding.pr, 99)
   await ground(["posthog"], {
-    exec: (_cmd, args) => kitResponse(args), log: () => {},
+    exec: (_cmd, args) => args[1].includes("/pulls?") ? "[]" : kitResponse(args), log: () => {},
     save: (target) => saved.push(target), execute: () => assert.fail("identical kit opened a PR"),
   })
   assert.equal(saved.at(-1).grounding.state, "grounded")
 })
 
 test("ground executes safe merges but refuses an entire mixed plan with a manual conflict", async () => {
-  const exec = (_cmd, args) => args.at(-1).endsWith("/git/blobs/3")
+  const exec = (_cmd, args) => args[1].includes("/pulls?") ? '[{"number":1}]'
+    : args[1].endsWith("/pulls/1/reviews") ? '[{"user":{"login":"coderabbitai[bot]"}}]'
+    : args[1].endsWith("/1/comments") ? "[]"
+    : args.at(-1).endsWith("/git/blobs/3")
     ? JSON.stringify({ encoding: "base64", content: Buffer.from("Existing review policy").toString("base64") })
     : kitResponse(args)
   const plans = []
@@ -523,6 +529,20 @@ test("ground executes safe merges but refuses an entire mixed plan with a manual
     : exec(_cmd, args)
   const rows = await ground(["posthog"], { exec: mixed, log: () => {}, save: () => {}, execute: () => assert.fail("manual conflict opened a PR") })
   assert.equal(rows[0].conflict, true)
+})
+
+test("ground vendors only adapters with observed fork PR output and does not add Bugbot", async () => {
+  const exec = (_cmd, args) => {
+    const path = args[1]
+    if (path.includes("/pulls?")) return '[{"number":1}]'
+    if (path.endsWith("/pulls/1/reviews")) return '[{"user":{"login":"cursor[bot]"}},{"user":{"login":"greptile-apps[bot]"}}]'
+    if (path.endsWith("/1/comments")) return "[]"
+    if (path.includes("/git/trees/")) return '{"tree":[],"sha":"snapshot-tree"}'
+    if (path === "repos/garnet-labs/posthog") return '{"default_branch":"main"}'
+    assert.fail(path)
+  }
+  const [row] = await ground(["posthog", "--dry-run"], { exec, log: () => {} })
+  assert.deepEqual(Object.keys(row.files), ["greptile.json", "REVIEW.md", ".agents/skills/garnet-runtime-review/SKILL.md"])
 })
 
 test("live refuses ungrounded default branches before any write, with explicit override hint", async () => {

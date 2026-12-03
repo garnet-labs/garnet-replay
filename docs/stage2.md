@@ -56,7 +56,7 @@ Adapter files and `REVIEW.md` the fork already has are kept unless
 | Reviewer adapters | Thin per-tool files that point the tool at `REVIEW.md`: `.agents/skills/garnet-runtime-review/SKILL.md` (Devin), `.coderabbit.yaml`, `.greptile/config.json` + `.greptile/rules.md`, `.cursor/BUGBOT.md`, `.github/copilot-instructions.md` + `.github/skills/garnet-runtime-review/SKILL.md`, `.pr_agent.toml` (Qodo). Codex has no file adapter; it is mention-only. Files the fork already has are kept unless `--replace-adapters` is passed. |
 | `.github/workflows/garnet-merge-safety.yml` | Check `garnet/merge-safety`. Runs `replay decide` over the head-bound record when the Garnet App writes or edits its comment, or on manual dispatch with a pull request number. Merge passes; hold and undeterminable fail closed. Checks out only the pinned replay tooling, never pull request code. |
 | Devin Review timing | Devin Review reviews each commit once, and a later request for the same commit returns that first review, so a review started before the record never sees it. GitHub refuses `convertPullRequestToDraft` and `markPullRequestReadyForReview` for the workflow `GITHUB_TOKEN`, so the timing cannot be held through draft state. Turn Devin's automatic triggers off for the repository and let the re-review step request it through the API once the record for the head is final (`DEVIN_API_TOKEN` secret, plus `DEVIN_ORG_ID` variable for an organization key). |
-| `REVIEW.md` | Grounding rules for reviewers and review agents: use the record only when its `garnet:commit` equals the head, prefix runtime-grounded statements with `Runtime evidence (Garnet, head <sha7>):`, never repeat Garnet's own judgments. |
+| `REVIEW.md` | Grounding rules for reviewers and review agents: validate the producer and current head, distinguish workload from runner background, and emit one standalone `Garnet evidence:` line on every review. |
 | `.github/workflows/garnet-record.yml` | Only when the fork has no recording workflow. Pass `--ecosystem <npm|pnpm|yarn|cargo|ruby|uv|go>`. OIDC shape: `contents: read`, `id-token: write`, no `api_token`. |
 
 Privileged workflows take effect only after the pull request merges to the
@@ -95,17 +95,19 @@ node bin/replay.mjs consume https://github.com/garnet-labs/posthog/pull/<N>
 
 Reports, each tagged with its claim class:
 
-- `required-check-state`: the recording and other Garnet jobs, settled or not;
-  the removed Actions evidence check is not required;
+- `required-check-state`: the App's current-head `Garnet record ready` check
+  and other Garnet checks;
 - `reviewer-consumption-evidence`: whether the evidence mirror on the
   description cites the current head, and whether any reviewer or review agent
-  other than Garnet quoted `head <sha7>` or the record's permalink;
+  other than Garnet cited the head after the readiness check;
 - the verdict of the head-bound record itself.
 
-Consumption is true only when a non-Garnet reviewer cited the head-bound record
-and the Garnet checks are settled. A review agent that read the diff alone, or a
-citation of a superseded head, does not count. The result is written to the
-target ledger so `replay status` can mark stage 4.
+Only a non-Garnet reviewer's current-head runtime citation or evidence line
+after the successful `Garnet record ready` check counts. A permalink alone,
+diff-only review, earlier review or citation of a superseded head does not count.
+Use [the Devin findings import](../README.md) when the review is visible only in
+the Devin API. The result is written to the target ledger so `replay status` can
+mark stage 4.
 
 ### The funnel row and reviewer UAT
 
@@ -118,9 +120,9 @@ so a miss can be placed:
 | `visible` | the description mirror names the head |
 | `rereviewRequested` | a `<!-- garnet:rereview <head> -->` comment exists for this head |
 | `attention` | any receipt was written after the record |
-| `grounded` | a head-bound utterance or citation exists (the same condition as `consumed`, minus the record check) |
+| `grounded` | reviewer output cites the head-bound record after the readiness check |
 | `observation` | a reviewer repeated a destination from the record |
-| `consumedHow` | one entry per strong receipt: who, where, tier, and whether it came `before-record`, `after-record` or `after-rereview` |
+| `consumedHow` | one entry per qualifying receipt: who, where, tier, and whether it came `after-record` or `after-rereview` |
 
 Four fields are manual and only `replay uat` writes them; a re-check keeps them
 for the same head and clears them for a new one:

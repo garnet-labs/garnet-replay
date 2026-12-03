@@ -15,9 +15,12 @@ No dependencies to install.
 
 Every Garnet-instrumented repository in `garnet-labs` carries the standard
 reviewer kit on its default branch: manually recorded forks, harness replays,
-and newly created repositories alike. Add it at creation, before the first
-recorded pull request. This configures instructions, not reviewer installation
-or proof that a reviewer consumed evidence.
+and newly created repositories alike. Add the shared review instructions and
+skill at creation, before the first recorded pull request. `ground` only adds
+or updates Greptile, CodeRabbit and PR-Agent adapters when one of the five most
+recently updated fork PRs contains output from the app. Existing configs for
+unobserved apps are left alone and are not required for admission. This
+configures instructions; it does not install reviewers or prove consumption.
 
 ```sh
 node bin/replay.mjs ground --all --dry-run
@@ -50,7 +53,7 @@ exists; a proposed PR is pending until merged onto the default branch.
 `setup` includes missing files and safe merges in its one onboarding commit. All
 `live` entrypoints (slug, URL and local checkout) display and
 requires default-branch grounding (emergency opt-out: `--allow-ungrounded`);
-`verify` fails if that kit is missing, conflicting, or unreadable. The override
+`verify` fails if the shared instructions or skill are missing, conflicting, or unreadable. The override
 does not bypass verification. Each file may be the pinned bytes or contain the
 canonical paragraph verbatim. CodeRabbit also needs
 `knowledge_base.mcp.usage: enabled` (ordinary block YAML or JSON syntax).
@@ -71,7 +74,7 @@ the vendored CodeRabbit file enables MCP usage, not account-level provisioning.
 Private repositories use comment markers and inline guidance, not hosted MCP.
 
 The source is `garnet-labs/garnet-runtime-review-mcp` at
-`4253b0e490582e6f77c7ca368bb6006abd5beb7d`. The four files under
+`00224f46fb920c0685adb523620a9bfb5e648d93`. The four files under
 `examples/reviewers/` plus `skills/garnet-runtime-review/SKILL.md` are vendored
 byte-for-byte in `live/templates/reviewers/`; `source.json` records source paths
 and SHA-256 hashes checked by the offline suite. Re-vendor intentionally:
@@ -81,7 +84,7 @@ node bin/vendor-reviewers.mjs /path/to/garnet-runtime-review-mcp <full-source-SH
 npm test
 ```
 
-At this pin all reviewer paragraphs match `docs/reviewers.md` exactly, including
+At this pin all reviewer paragraphs match the source repository's `docs/reviewers.md` exactly, including
 “Recording runtime behavior” / “capture incomplete”. The kit preserves source bytes.
 Stage 2 reuses the kit for overlapping reviewer adapters and REVIEW.md; its
 optional evidence mirror and gate remain opt-in, not part of basic grounding.
@@ -365,12 +368,21 @@ the same recorder stops it outright.
 `replay consume` then reports whether anyone cited the head-bound record.
 See [docs/stage2.md](docs/stage2.md).
 
-`consume` keeps every weaker signal as a receipt, tiered `utterance` (the contract
-sentence `Runtime evidence (Garnet, head <sha7>):`), `citation` (head commit or
-profile link in prose), `observation` (a destination from the record repeated by the
-reviewer) and `mention` (runtime wording, nothing bound). Only head-bound `utterance`
-and `citation` rows count as consumed; the rest are written to the ledger and to
-`out/<slug>/pr-<N>-consume.json` with the full source comments so nothing is lost.
+`consume` counts one receipt per reviewer only if output for the current head
+comes after the App's successful `Garnet record ready` check on that head and
+cites it in runtime evidence prose or in the standalone `Garnet evidence:` line.
+An unavailable line, profile link alone, earlier review, or configured app
+without observed output does not count. Weaker signals still appear in the ledger
+and `out/<slug>/pr-<N>-consume.json`. Historical counts without check timing
+must be rechecked before advancing the ladder.
+
+On Devin-authored PRs, GitHub may have no Devin Review output. Get the per-run
+head and acceptance (or start) time from the Devin Review API, and the text from
+`get_findings` for the same run. Normalize them into an array of
+`{ "headSha": "<full SHA>", "acceptedAt": "<ISO timestamp>", "findingsText": "<reviewer findings text>" }`
+objects, or use `startedAt` if acceptance time is unavailable. Then run
+`replay consume <fork-pr-url> --devin-review-findings <json>`. The report
+identifies those receipts as API findings and applies the same check and citation rules.
 `replay harvest <slug>` runs `consume` over every fork pull request that carries a
 record and writes `out/<slug>/consumption-harvest.md`. Each row carries a funnel
 (delivered, visible, re-review requested, attention, grounded, observation, and how

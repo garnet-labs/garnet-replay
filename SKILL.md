@@ -18,9 +18,11 @@ all other residue and evidence checks still apply. Do not use it for ordinary PR
 repository (manual runs, harness replays, or newly created repositories) carries
 the standard kit on its default branch; new repositories get it at creation.
 Run `replay ground <slug> --dry-run` (or `--all` for the organization).
-Merge its one-commit onboarding PR before replaying. Custom files containing the
-canonical paragraph count as grounded; CodeRabbit additionally requires enabled
-MCP usage. Markdown and valid Greptile JSON receive additive merges; a `.greptile/`
+Merge its one-commit onboarding PR before replaying. The shared instructions
+and skill are required; `ground` updates optional adapters only when their app
+has posted on a recent fork PR. Custom files containing the canonical paragraph
+count as grounded; CodeRabbit additionally requires enabled MCP usage.
+Markdown and valid Greptile JSON receive additive merges; a `.greptile/`
 directory is grounded through `.greptile/rules.md`; YAML and TOML need manual
 resolution without overwriting policy.
 `setup` includes missing kit files and safe merges in its onboarding commit.

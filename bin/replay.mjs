@@ -429,7 +429,7 @@ ladder (one target ledger per upstream repository, one fork as the only write ta
                                                                     --devin-loop exempts Devin identity terms only for proofs about that loop
   batch <targets.json> [--out dir] [--concurrency 2] [--only slug,..] [--dry-run] [--wait-minutes N]
   decide <fork-pr-url> [--json]                                     merge-safety decision from the head-bound record: merge | hold | undeterminable; exits 0/1/2
-  consume <fork-pr-url>                                             did a reviewer or agent cite the head-bound record? keeps every weaker receipt
+  consume <fork-pr-url> [--devin-review-findings <json>]              did a reviewer cite the head after Garnet record ready?
   harvest <slug> [--limit 50] [--state all] [--fork owner/repo]      consume every recorded fork pull request; backfills the consumption ledger
   uat <slug> --pr N [--cold-read 0..5] [--decision-impact r] ...     score one checked pull request by hand: cold read, decision impact,
                                                                     attribution, value hypothesis (supported|not-supported|unknown) + --note
