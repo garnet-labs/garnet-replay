@@ -1,0 +1,70 @@
+{
+  "slug": "prefect",
+  "upstream": "PrefectHQ/prefect",
+  "fork": "garnet-labs/prefect",
+  "record": null,
+  "workload": {
+    "name": "Python unit tests",
+    "paths": [
+      "src/prefect/**/*.py",
+      "tests/**/*.py"
+    ]
+  },
+  "notes": [],
+  "observations": [
+    {
+      "evidence_class": "candidate-evidence",
+      "upstreamPr": 24177,
+      "title": "Add opt-in Rich tracebacks to `PrefectConsoleHandler`",
+      "author": "app/devin-ai-integration",
+      "bot": false,
+      "state": "MERGED",
+      "createdAt": "2026-12-02T15:27:58Z",
+      "kind": "code",
+      "transition": null,
+      "files": 5,
+      "paths": [
+        "docs/v3/advanced/logging-customization.mdx",
+        "src/prefect/logging/configuration.py",
+        "src/prefect/logging/handlers.py",
+        "src/prefect/logging/logging.yml",
+        "tests/test_logging.py"
+      ],
+      "gap": {
+        "total": 6,
+        "reasons": [
+          {
+            "id": "no-record",
+            "points": 3,
+            "reason": "no runtime record exists for this change"
+          },
+          {
+            "id": "workload-surface",
+            "points": 3,
+            "reason": "touches Python unit tests workload surface"
+          }
+        ]
+      },
+      "observedAt": "2026-12-02T21:02:50.093Z"
+    }
+  ],
+  "replays": [],
+  "evidence": [],
+  "cohorts": [],
+  "consumption": [],
+  "stage2": {
+    "state": "unstarted"
+  },
+  "ladder": {
+    "4": {
+      "state": "unstarted"
+    },
+    "5": {
+      "state": "unstarted"
+    },
+    "6": {
+      "state": "unstarted"
+    }
+  },
+  "stage": 0
+}
