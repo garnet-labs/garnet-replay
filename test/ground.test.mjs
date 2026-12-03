@@ -14,7 +14,7 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "4cb76c245f7153bd2f9ff452c878e67f82f25cc4")
+  assert.equal(KIT_SOURCE.sha, "45c33e1a19255733a82f36a2a94491c097d6ada4")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
