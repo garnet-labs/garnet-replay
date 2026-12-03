@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import test from "node:test"
 import { fork as forkCommand } from "../lib/commands.mjs"
-import { GARNET_ACTION_PIN, GARNET_ACTION_PIN_LABEL, executePlan, instrumentWorkflow, planRefresh, planReplay, recordingWorkflowFiles, renderPlan, renderRefreshPlan } from "../lib/replay-pr.mjs"
+import { GARNET_ACTION_PIN, GARNET_ACTION_PIN_LABEL, executePlan, instrumentWorkflow, planRefresh, planReplay, recordingWorkflowFiles, renderPlan, renderRefreshPlan, trimWorkflowToJob } from "../lib/replay-pr.mjs"
 
 const fixture = (name) => readFile(join("test/fixtures/workflows", name), "utf8")
 
@@ -319,6 +319,19 @@ test("instrumentWorkflow drops jobs and dangling needs", async () => {
   assert.match(result.content, /job_index: \$\{\{ strategy\.job-index \}\}/)
   assert.doesNotMatch(result.content, /needs:\s*\[[^\]]*live-e2e/)
   assert.match(result.content, /test-and-build:[\s\S]*garnet-org\/action@[\s\S]*if: runner\.os == 'Linux'/)
+})
+
+test("trimWorkflowToJob preserves the selected workload and only its transitive prerequisites", () => {
+  const header = "name: CI\non: [push, pull_request]\njobs:\n"
+  const setup = "  setup:\n    uses: ./.github/workflows/setup.yml\n"
+  const build = "  build:\n    needs: 'setup' # required\n    steps:\n      - run: pnpm build\n"
+  const cache = "  cache:\n    needs: [setup]\n    steps:\n      - run: pnpm cache\n"
+  const node = "  node:\n    needs: # required\n      - build\n      # cache is shared across shards\n      - \"cache\"\n    if: needs.build.outputs.enabled == 'true'\n    strategy:\n      matrix:\n        node: [22, 24]\n    steps:\n      - run: pnpm test\n"
+  const unrelated = "  e2e:\n    needs: [build, node]\n    steps:\n      - run: pnpm e2e\n"
+  const expected = header + setup + build + cache + node
+  assert.equal(trimWorkflowToJob(header + setup + unrelated + build + cache + node + unrelated.replace("e2e:", "rollup:"), "node"), expected)
+  assert.throws(() => trimWorkflowToJob(expected.replace("needs: [setup]", "needs: [missing]"), "node"), /workflow has no job missing/)
+  assert.throws(() => trimWorkflowToJob(expected.replace("needs: [setup]", "needs: *shared"), "node"), /unsupported needs entry/)
 })
 
 test("instrumentWorkflow handles the remaining workflow fixtures", async () => {
