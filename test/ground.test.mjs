@@ -1,12 +1,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { createHash } from "node:crypto"
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { canonicalParagraph, ground, groundingAt, groundingInventory, instrumentedRepos, KIT_SOURCE, mergeReviewer, planGrounding, PREVIOUS_CANONICAL_PARAGRAPH, PREVIOUS_CANONICAL_PARAGRAPHS, requireGrounding, reviewerGrounded, reviewerKit } from "../lib/ground.mjs"
-import { carryReviewerGuidance, GARNET_ACTION_PIN, planPureReplay, planReplay, planSetup } from "../lib/replay-pr.mjs"
+import { carryReviewerGuidance, executePlan, GARNET_ACTION_PIN, planPureReplay, planReplay, planSetup } from "../lib/replay-pr.mjs"
 import { planPrepared } from "../lib/replay-prepared.mjs"
 import { livePr } from "../lib/commands.mjs"
 import { evaluateExhibit } from "../lib/verify.mjs"
@@ -249,7 +249,7 @@ test("upstream-based plans carry approved guidance onto the base and two-commit 
   assert.ok(two.steps.findIndex((step) => step.id === "head-reviewers") > two.steps.findIndex((step) => step.id === "change-head"))
   assert.ok(two.steps.findIndex((step) => step.id === "head-reviewers") < two.steps.findIndex((step) => step.id === "change-commit"))
   assert.ok(pure.steps.some((step) => step.id === "reviewer-snapshot"))
-  assert.deepEqual(two.steps.find((step) => step.id === "head-reviewers-add").args, ["-C", input.work, "add", "-f", "--", ...Object.keys(reviewerKit())])
+  assert.deepEqual(two.steps.find((step) => step.id === "head-reviewers"), { id: "head-reviewers", kind: "carry-base-reviewers", reviewerFrom: grounding.sha, reviewerPaths: Object.keys(reviewerKit()) })
   const empty = carryReviewerGuidance(planReplay({ ...input, firstPaths: ["src/a.js"], record: "inject", ecosystem: "npm" }), { current: {}, sha: grounding.sha })
   assert.deepEqual(empty.reviewerPaths, [])
   assert.throws(() => carryReviewerGuidance({ ...pure, paths: ["REVIEW.md"] }, grounding), /preserve reviewer guidance/)
@@ -282,6 +282,112 @@ test("grounding traverses skill subtrees and treats blocked ancestors as conflic
     }
     const state = groundingAt("garnet-labs/posthog", null, { exec })
     assert.equal(state.rows.find((row) => row.path === skill).status, mode === "040000" ? "identical" : "conflict-manual")
+  }
+})
+
+test("grounding recognizes only the exact tracked skill alias and plans writes to its physical path", () => {
+  const logical = ".agents/skills/garnet-runtime-review/SKILL.md"
+  const physical = "skills/garnet-runtime-review/SKILL.md"
+  const body = reviewerKit()[logical]
+  const otherKit = JSON.parse(kitResponse(["api", "repos/garnet-labs/posthog/git/trees/main"])).tree.filter((row) => row.path !== logical)
+  const entry = (path, type, sha, mode) => ({ path, type, sha, mode })
+  const tree = (path, sha) => entry(path, "tree", sha, "040000")
+  for (const [target, layout, status] of [
+    ["../skills", "regular", "identical"],
+    ["../skills", "missing", "add"],
+    ["../skills", "blocked", "conflict-manual"],
+    ["../skills\n", "regular", "conflict-manual"],
+    ["../other", "regular", "conflict-manual"],
+  ]) {
+    const blob = (content) => JSON.stringify({ encoding: "base64", content: Buffer.from(content).toString("base64") })
+    const exec = (_cmd, args) => {
+      const endpoint = args.at(-1)
+      if (endpoint.endsWith("/git/blobs/alias")) return blob(target)
+      if (endpoint.endsWith("/git/blobs/skill")) return blob(body)
+      const trees = {
+        main: [...otherKit, tree(".agents", "agents"), layout === "blocked" ? entry("skills", "blob", "blocked", "120000") : tree("skills", "skills")],
+        agents: [entry("skills", "blob", "alias", "120000")],
+        skills: [tree("garnet-runtime-review", "review")],
+        review: layout === "missing" ? [] : [entry("SKILL.md", "blob", "skill", "100644")],
+      }
+      const name = endpoint.split("/").at(-1)
+      return Object.hasOwn(trees, name) ? JSON.stringify({ sha: name, tree: trees[name] }) : kitResponse(args)
+    }
+    const state = groundingAt("garnet-labs/posthog", null, { exec })
+    const path = target === "../skills" ? physical : logical
+    assert.equal(state.skillPath, path)
+    assert.equal(state.grounded, status === "identical")
+    assert.equal(state.rows.find((row) => row.path === path).status, status)
+    if (status === "identical") assert.equal(state.current[physical], body)
+    if (status === "add") {
+      const plan = planSetup({ slug: "posthog", upstream: "PostHog/posthog", fork: "garnet-labs/posthog", defaultBranch: "main",
+        work: "/unused", mode: "inject", files: state.files, reviewerSnapshot: state.sha, reviewerSkillPath: state.skillPath, message: "ci: configure reviewer guidance", body: "Reviewer guidance." })
+      assert.equal(state.files[physical], body)
+      assert.equal(plan.steps.find((step) => step.id === "ground-skill-path").reviewerSkillAlias, true)
+      assert.deepEqual(plan.steps.find((step) => step.id === `setup-add-${physical}`).args.slice(-4), ["add", "-f", "--", physical])
+    }
+  }
+})
+
+test("alternate base carries the skill without traversing links and reports the blocked destination prefix", async (t) => {
+  const logical = ".agents/skills/garnet-runtime-review/SKILL.md"
+  const physical = "skills/garnet-runtime-review/SKILL.md"
+  const body = reviewerKit()[logical]
+  for (const [target, blocked, rejection] of [
+    ["../skills", false, null],
+    ["../other", false, /symlinks or submodules: \.agents\/skills at /],
+    ["../skills", true, /symlinks or submodules: skills at /],
+  ]) {
+    await t.test(`${target}${blocked ? " with blocked physical prefix" : ""}`, async () => {
+      const work = mkdtempSync(join(tmpdir(), "reviewer-skill-alias-"))
+      const identity = ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.com"]
+      const git = (...args) => execFileSync("git", [...identity, "-C", work, ...args], { encoding: "utf8" }).trim()
+      try {
+        git("init", "-q", "-b", "source")
+        mkdirSync(dirname(join(work, logical)), { recursive: true })
+        writeFileSync(join(work, logical), body)
+        git("add", "--", logical)
+        git("commit", "-qm", "reviewer skill")
+        const source = git("rev-parse", "HEAD")
+        git("checkout", "-qb", "base")
+        git("rm", "-q", "--", logical)
+        mkdirSync(join(work, ".agents"), { recursive: true })
+        symlinkSync(target, join(work, ".agents/skills"))
+        if (blocked) symlinkSync("other", join(work, "skills"))
+        git("add", "--", ".agents/skills", ...(blocked ? ["skills"] : []))
+        git("commit", "-qm", "upstream layout")
+        const base = git("rev-parse", "HEAD")
+        git("checkout", "-q", "source")
+        const fork = "garnet-labs/posthog"
+        const plan = { work, fork, upstream: "PostHog/posthog", steps: [{
+          id: "ensure-base", kind: "ensure-base", target: fork, baseBranch: "runtime-dependencies", baseSha: base,
+          carry: [], reviewerPaths: [logical], reviewerFrom: source, message: "ci: configure reviewer guidance",
+        }] }
+        const pushes = []
+        const exec = (cmd, args, options) => {
+          if (args[2] === "fetch") return ""
+          if (args[2] === "push") { pushes.push(args); return "" }
+          return execFileSync(cmd, [...identity, ...args], { encoding: "utf8", ...options })
+        }
+        if (rejection !== null) {
+          await assert.rejects(executePlan(plan, { exec, log: () => {} }), (error) => rejection.test(error.message) && error.message.includes(`destination ${base}`))
+          assert.equal(pushes.length, 0)
+        } else {
+          await executePlan(plan, { exec, log: () => {} })
+          assert.equal(readlinkSync(join(work, ".agents/skills")), "../skills")
+          assert.equal(readFileSync(join(work, physical), "utf8"), body)
+          assert.equal(git("diff", "--name-only", base, "HEAD"), physical)
+          assert.equal(pushes.length, 1)
+          writeFileSync(join(work, physical), "staged change")
+          git("add", "-f", "--", physical)
+          await executePlan({ ...plan, steps: [{ id: "head-reviewers", kind: "carry-base-reviewers", reviewerPaths: [logical], reviewerFrom: source }] }, { exec, log: () => {} })
+          assert.equal(readFileSync(join(work, physical), "utf8"), body)
+          assert.equal(git("diff", "--cached", "--name-only"), "")
+        }
+      } finally {
+        rmSync(work, { recursive: true, force: true })
+      }
+    })
   }
 })
 
