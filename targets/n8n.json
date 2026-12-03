@@ -12,7 +12,9 @@
       "packages/nodes-base/package.json"
     ]
   },
-  "notes": [],
+  "notes": [
+    "2026-12-03: the native shadow mirror (.github/scripts/shadow_mirror/mirror.py) applies its bot and manifest filters even to PRs passed explicitly through the `prs` input; its recorder (garnet-record.yml) runs the root `pnpm install --frozen-lockfile` only, so Docker digest changes and the standalone CI scripts lockfile are not exercised."
+  ],
   "observations": [
     {
       "evidence_class": "candidate-evidence",
