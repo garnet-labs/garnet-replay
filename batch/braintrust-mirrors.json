@@ -1,0 +1,29 @@
+{
+  "name": "braintrust-mirrors",
+  "targets": [
+    {
+      "slug": "braintrust-proxy",
+      "upstream": "braintrustdata/braintrust-proxy",
+      "fork": "garnet-labs/braintrust-proxy",
+      "pr": 1852,
+      "record": { "mode": "instrument", "job": "checks.yaml/build" },
+      "blocked": "Fork missing; requires explicit approval to create it before hosted replay."
+    },
+    {
+      "slug": "lingua",
+      "upstream": "braintrustdata/lingua",
+      "fork": "garnet-labs/lingua",
+      "pr": 624,
+      "record": { "mode": "instrument", "job": "ci.yml/test" },
+      "blocked": "Fork missing; requires explicit approval to create it before hosted replay."
+    },
+    {
+      "slug": "eval-action",
+      "upstream": "braintrustdata/eval-action",
+      "fork": "garnet-labs/eval-action",
+      "pr": 161,
+      "record": { "mode": "instrument", "job": "ci.yml/test-typescript" },
+      "blocked": "Fork missing; requires explicit approval to create it before hosted replay."
+    }
+  ]
+}

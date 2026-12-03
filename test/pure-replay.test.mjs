@@ -217,6 +217,30 @@ test("workflowCarryPaths: allows step-level action uses and ignores comments and
   assert.deepEqual(workflowCarryPaths([], {}), [])
 })
 
+test("workflowCarryPaths: accepts anchored service maps and their aliases", () => {
+  const body = `jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    services: &test-services
+      redis:
+        image: redis:latest
+        ports:
+          - 6379:6379
+    steps:
+      - run: pytest
+  postgres:
+    runs-on: ubuntu-latest
+    services: *test-services
+    steps:
+      - run: pytest
+  reusable:
+    uses: ./${CALLEE}
+`
+  assert.deepEqual(workflowCarryPaths([CALLER], {
+    [CALLER]: body, [CALLEE]: "on: workflow_call\n",
+  }), [CALLER, CALLEE])
+})
+
 for (const key of ['"uses":', "'uses':", "<<:", "? uses"]) {
   test(`workflowCarryPaths: rejects unsupported job property ${key}`, () => {
     const property = key === "<<:" ? "<<: *anchor" : key === "? uses" ? "? uses\n    : owner/r/.github/workflows/x.yml@main" : `${key} owner/r/.github/workflows/x.yml@main`

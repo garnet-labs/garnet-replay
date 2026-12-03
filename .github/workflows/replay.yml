@@ -38,6 +38,10 @@ on:
         description: Workflow job to record under the sensor, as <workflow-file>/<job>; empty uses the target's declared record
         type: string
         default: ""
+      record_workflow:
+        description: Existing recorder paths under .github/workflows, comma-separated; empty uses all eligible recorders
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -67,11 +71,11 @@ jobs:
           gh run download "$PLAN_RUN" --repo "$GITHUB_REPOSITORY" --name replay-job --dir "$RUNNER_TEMP/prepared"
       - name: Authenticate git with the fork token
         env:
-          GH_TOKEN: ${{ secrets.REPLAY_FORK_TOKEN }}
+          GH_TOKEN: ${{ secrets.SHADOW_MIRROR_TOKEN || secrets.REPLAY_FORK_TOKEN }}
         run: gh auth setup-git
       - name: Run the canonical replay job
         env:
-          GH_TOKEN: ${{ secrets.REPLAY_FORK_TOKEN }}
+          GH_TOKEN: ${{ secrets.SHADOW_MIRROR_TOKEN || secrets.REPLAY_FORK_TOKEN }}
           REPLAY_ACTION: ${{ inputs.action }}
           REPLAY_TWO_COMMIT: ${{ inputs.two_commit }}
           REPLAY_SLUG: ${{ inputs.slug }}
@@ -79,6 +83,7 @@ jobs:
           REPLAY_BASE_BRANCH: ${{ inputs.base_branch }}
           REPLAY_BRANCH: ${{ inputs.branch }}
           REPLAY_RECORD_JOB: ${{ inputs.record_job }}
+          REPLAY_RECORD_WORKFLOW: ${{ inputs.record_workflow }}
           REPLAY_PLAN_FILE: ${{ runner.temp }}/prepared/job.json
           GIT_AUTHOR_NAME: garnet-replay
           GIT_AUTHOR_EMAIL: replay@garnet.ai
