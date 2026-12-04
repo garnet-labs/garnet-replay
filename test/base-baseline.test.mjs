@@ -214,6 +214,35 @@ test("baseline waiting succeeds, skips sleeping for existing success, stops fail
   assert.match((await wait([ready], { jobError: new Error("HTTP 403 jobs") })).result.detail, /HTTP 403 jobs/)
 })
 
+test("baseline jobs retry only transient HTTP failures and still require recording proof", async () => {
+  for (const [errors, jobs, state, backoffs] of [
+    [[502, 503, 504], run.jobs, "recorded", [1000, 2000, 4000]],
+    [[502, 502, 502, 502], run.jobs, "pending", [1000, 2000, 4000]],
+    [[403], run.jobs, "pending", []],
+    [[502], [], "failed", [1000]],
+  ]) {
+    const sleeps = []
+    let reads = 0
+    const result = await waitForBaseRecord({ fork: input.fork, branch, sha, workflows: [workflow], timeoutMs: 0,
+      now: () => 0, sleep: async (ms) => { sleeps.push(ms) }, fetchImpl: profileFetch,
+      exec: (command, args) => {
+        assert.equal(command, "gh")
+        if (args.at(-1).endsWith("/logs")) return profileLog
+        if (args.at(-1).includes("/jobs?")) {
+          assert.deepEqual(args, ["api", "--paginate", "--slurp", `repos/${input.fork}/actions/runs/${run.id}/jobs?per_page=100`])
+          const status = errors[reads++]
+          if (status !== undefined) throw Object.assign(new Error("gh failed"), { stderr: `gh: Server Error (HTTP ${status})` })
+          return JSON.stringify([{ jobs }])
+        }
+        return JSON.stringify([{ workflow_runs: [run] }])
+      } })
+    assert.equal(result.state, state)
+    assert.deepEqual(sleeps, backoffs)
+    assert.equal(reads, sleeps.length + 1)
+    if (state === "pending") assert.match(result.detail, /baseline runs unreadable: gh failed/)
+  }
+})
+
 test("scoped baseline requires exact profiles from every original selected shard, not the whole workflow", async () => {
   const action = `Run garnet-org/action@${"a".repeat(40)}`
   const first = { ...run.jobs[0], name: `(0/2)${jobSuffix}`,
