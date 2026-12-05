@@ -22,6 +22,11 @@ on:
         description: Run ID of the prepare job whose plan this start must match
         type: string
         default: ""
+      stop_after:
+        description: For start only, stop after recording the alternate base instead of publishing the head
+        type: choice
+        options: [head, base]
+        default: head
       two_commit:
         description: Record a first commit before pushing the change
         type: boolean
@@ -81,6 +86,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.SHADOW_MIRROR_TOKEN || secrets.REPLAY_FORK_TOKEN }}
           REPLAY_ACTION: ${{ inputs.action }}
+          REPLAY_STOP_AFTER: ${{ inputs.stop_after }}
           REPLAY_TWO_COMMIT: ${{ inputs.two_commit }}
           REPLAY_DRAFT: ${{ inputs.draft }}
           REPLAY_SLUG: ${{ inputs.slug }}
@@ -103,7 +109,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Tell receipts a replay was recorded
-        if: success() && inputs.action == 'start'
+        if: success() && inputs.action == 'start' && inputs.stop_after != 'base'
         env:
           GH_TOKEN: ${{ secrets.RECEIPTS_DISPATCH_TOKEN }}
           RECEIPTS_REPO: ${{ vars.RECEIPTS_REPO }}

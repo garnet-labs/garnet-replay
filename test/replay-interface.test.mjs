@@ -303,6 +303,32 @@ test("execution stops on moved plans and verifies the recorded head before savin
   }
 })
 
+test("hosted base-only start uses the prepared plan and skips head checks", async () => {
+  const baseBranch = "rb/uv"
+  const plan = { fork: "garnet-labs/uv", baseBranch, steps: [{ id: "wait-base-record" }] }
+  const captured = { baseBranchSha: "a".repeat(40), baseRecord: { state: "recorded" } }
+  const unexpected = () => assert.fail("base-only start must not wait for, verify, read or save a head")
+  const seams = {
+    execute: () => JSON.stringify({ resources: { core: { remaining: 5000, reset: 2000000000 } } }),
+    live: async (args, options) => {
+      assert.deepEqual(args, ["uv", "--pr", "21570", "--base-branch", baseBranch])
+      assert.equal(options.stopAfterBase, true)
+      options.beforeExecute(plan)
+      return { captured }
+    },
+    wait: unexpected, verify: unexpected, read: unexpected, save: unexpected,
+  }
+  const input = { action: "start", slug: "uv", number: 21570, baseBranch, stopAfter: "base", signature: planSignature(plan), root }
+  const result = await executeReplayJob(input, seams)
+  assert.equal(result.state, "base-recorded")
+  assert.equal(result.baseBranch, baseBranch)
+  assert.equal(result.baseBranchSha, captured.baseBranchSha)
+  assert.equal(result.baseRecord, captured.baseRecord)
+  await assert.rejects(executeReplayJob({ ...input, signature: "stale" }, seams), /plan changed/)
+  await assert.rejects(executeReplayJob({ ...input, action: "prepare" }, seams), /requires start with an alternate base/)
+  await assert.rejects(executeReplayJob({ ...input, baseBranch: "" }, seams), /requires start with an alternate base/)
+})
+
 test("hosted git transfers of large forks get a longer timeout than other commands", () => {
   assert.equal(execTimeout("git", ["clone", "https://github.com/garnet-labs/posthog.git", "work"]), 1800000)
   assert.equal(execTimeout("git", ["-C", "work", "fetch", "--no-tags", "upstream"]), 1800000)
