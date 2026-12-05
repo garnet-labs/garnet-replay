@@ -438,7 +438,7 @@ Older surfaces stay: `known <pr-url>` turns an App comment into replay JSON,
 ## Status
 
 The recording workflow template pins `garnet-org/action` to commit
-`24833a47c19aad605bb10bcd9b8cad8f318ca187` (release v2.6.0). `replay repin <slug>`
+`800806fc092862eab406a1e7fab048a3608cfbef` (release v2.6.1). `replay repin <slug>`
 moves an existing fork's recording workflows to that pin with one routine commit
 on the fork default branch (`--dry-run` prints the plan). Pull requests from other repositories receive
 neither secrets nor OIDC tokens, so a fork-origin run degrades to a local,
