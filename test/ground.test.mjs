@@ -243,6 +243,44 @@ test("shared URL/local admission refuses missing guidance, allows explicit overr
   assert.throws(() => requireGrounding("garnet-labs/example", { exec: () => { throw new Error("HTTP 403") }, allowUngrounded: true }), /HTTP 403/)
 })
 
+test("grounding checks committed adapters without recent reviewer output", async () => {
+  const kit = reviewerKit()
+  const previous = PREVIOUS_CANONICAL_PARAGRAPHS.at(-1)
+  const escaped = (text) => JSON.stringify(text).slice(1, -1)
+  const stale = {
+    ".coderabbit.yaml": kit[".coderabbit.yaml"].replace(canonicalParagraph(), () => previous),
+    ".pr_agent.toml": kit[".pr_agent.toml"].replace(canonicalParagraph(), () => previous),
+    "greptile.json": kit["greptile.json"].replace(escaped(canonicalParagraph()), () => escaped(previous)),
+  }
+  const response = (files) => (_cmd, args) => {
+    const endpoint = args[1]
+    if (endpoint.includes("/pulls?")) return "[]"
+    if (endpoint.includes("/git/trees/")) return JSON.stringify({
+      tree: Object.entries(files).map(([path, body]) => ({ path, sha: path, type: body === null ? "tree" : "blob" })),
+    })
+    if (endpoint.includes("/git/blobs/")) return JSON.stringify({
+      encoding: "base64", content: Buffer.from(files[endpoint.split("/git/blobs/")[1]]).toString("base64"),
+    })
+    return '{"default_branch":"main"}'
+  }
+  const log = () => {}
+  const exec = response({ ...kit, ...stale })
+  const [plan] = await ground(["posthog", "--dry-run"], { exec, log })
+  assert.equal(plan.grounded, false)
+  assert.equal(plan.conflict, false)
+  assert.deepEqual(plan.files, Object.fromEntries(Object.keys(stale).map((path) => [path, kit[path]])))
+  assert.throws(() => requireGrounding("garnet-labs/posthog", { exec, log }), { reason: "GROUNDING_REQUIRED" })
+
+  const base = Object.fromEntries(Object.entries(kit).filter(([path]) => !Object.hasOwn(stale, path)))
+  assert.equal(requireGrounding("garnet-labs/posthog", { exec: response(base), log }).grounded, true)
+  const observed = groundingAt("garnet-labs/posthog", null, { exec: response(base), observedApps: new Set(["Greptile"]) })
+  assert.deepEqual(observed.files, { "greptile.json": kit["greptile.json"] })
+  const rules = groundingAt("garnet-labs/posthog", null, {
+    exec: response({ ...base, ".greptile": null, ".greptile/rules.md": `# Local rules\n\n${PREVIOUS_CANONICAL_PARAGRAPHS.at(-1)}\n` }),
+  })
+  assert.deepEqual(rules.files, { ".greptile/rules.md": `# Local rules\n\n${canonicalParagraph()}\n` })
+})
+
 test("upstream-based plans carry approved guidance onto the base and two-commit replay", () => {
   const input = { slug: "example", fork: "garnet-labs/example", upstream: "upstream/example", defaultBranch: "main", upstreamPr: 1, upstreamTitle: "fix: update source", baseSha: "a".repeat(40), headSha: "b".repeat(40), changes: [{ path: "src/a.js", status: "modified", previous: null }], baseBranch: "review/base", recordWorkflows: [".github/workflows/ci.yml"], work: "/unused" }
   const grounding = { current: reviewerKit(), sha: "c".repeat(40) }
@@ -454,7 +492,7 @@ test("ground dry-run is read-only and reports conflicts instead of writing parti
   const rows = await ground(["posthog", "--dry-run"], { exec, log: (line) => lines.push(line), save: () => assert.fail("dry-run wrote ledger") })
   assert.equal(rows[0].conflict, false)
   assert.match(lines.join("\n"), /2 \| 0 \| 0 \| 0 \| 0/)
-  assert.match(lines.join("\n"), /Greptile: not installed/)
+  assert.match(lines.join("\n"), /Greptile: no recent fork PR output; skipping absent greptile\.json/)
   await assert.rejects(ground([], { log: () => {} }), /requires/)
   await assert.rejects(ground(["posthog", "--dry-run"], { exec: () => { throw new Error("HTTP 500") }, log: () => {} }), /HTTP 500/)
 })
