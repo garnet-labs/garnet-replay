@@ -14,7 +14,7 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "4cb76c245f7153bd2f9ff452c878e67f82f25cc4")
+  assert.equal(KIT_SOURCE.sha, "eed58a04084e8999fafc04a8f7cecd0d6cc2c6f8")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
@@ -180,6 +180,16 @@ test("grounding replaces prior kit bytes and paragraphs without retaining legacy
   assert.equal(ambiguousRules.rows.find((row) => row.path === ".greptile/rules.md").status, "conflict-manual")
 })
 
+test("grounding upgrades the 4cb76c2 kit without duplicating local guidance", () => {
+  const kit = reviewerKit()
+  const paragraph = PREVIOUS_CANONICAL_PARAGRAPHS.at(-1)
+  const exact = kit["REVIEW.md"].replace(canonicalParagraph(), () => paragraph)
+  const local = `# Local policy\n\n${paragraph}\n`
+  const state = planGrounding({ ...kit, "REVIEW.md": exact, ".pr_agent.toml": kit[".pr_agent.toml"].replace(canonicalParagraph(), () => paragraph) })
+  assert.deepEqual(state.files, { "REVIEW.md": kit["REVIEW.md"], ".pr_agent.toml": kit[".pr_agent.toml"] })
+  assert.equal(mergeReviewer("REVIEW.md", local), `# Local policy\n\n${canonicalParagraph()}\n`)
+})
+
 test("grounding upgrades the cbc0ebe kit: exact bytes are replaced and its paragraph is swapped in place", () => {
   const kit = reviewerKit()
   const paragraph = PREVIOUS_CANONICAL_PARAGRAPHS[1]
@@ -231,6 +241,44 @@ test("shared URL/local admission refuses missing guidance, allows explicit overr
   assert.equal(requireGrounding("garnet-labs/example", { exec: missing, log: () => {}, allowUngrounded: true }).grounded, false)
   assert.equal(requireGrounding("garnet-labs/example", { exec: (_cmd, args) => kitResponse(args), log: () => {} }).grounded, true)
   assert.throws(() => requireGrounding("garnet-labs/example", { exec: () => { throw new Error("HTTP 403") }, allowUngrounded: true }), /HTTP 403/)
+})
+
+test("grounding checks committed adapters without recent reviewer output", async () => {
+  const kit = reviewerKit()
+  const previous = PREVIOUS_CANONICAL_PARAGRAPHS.at(-1)
+  const escaped = (text) => JSON.stringify(text).slice(1, -1)
+  const stale = {
+    ".coderabbit.yaml": kit[".coderabbit.yaml"].replace(canonicalParagraph(), () => previous),
+    ".pr_agent.toml": kit[".pr_agent.toml"].replace(canonicalParagraph(), () => previous),
+    "greptile.json": kit["greptile.json"].replace(escaped(canonicalParagraph()), () => escaped(previous)),
+  }
+  const response = (files) => (_cmd, args) => {
+    const endpoint = args[1]
+    if (endpoint.includes("/pulls?")) return "[]"
+    if (endpoint.includes("/git/trees/")) return JSON.stringify({
+      tree: Object.entries(files).map(([path, body]) => ({ path, sha: path, type: body === null ? "tree" : "blob" })),
+    })
+    if (endpoint.includes("/git/blobs/")) return JSON.stringify({
+      encoding: "base64", content: Buffer.from(files[endpoint.split("/git/blobs/")[1]]).toString("base64"),
+    })
+    return '{"default_branch":"main"}'
+  }
+  const log = () => {}
+  const exec = response({ ...kit, ...stale })
+  const [plan] = await ground(["posthog", "--dry-run"], { exec, log })
+  assert.equal(plan.grounded, false)
+  assert.equal(plan.conflict, false)
+  assert.deepEqual(plan.files, Object.fromEntries(Object.keys(stale).map((path) => [path, kit[path]])))
+  assert.throws(() => requireGrounding("garnet-labs/posthog", { exec, log }), { reason: "GROUNDING_REQUIRED" })
+
+  const base = Object.fromEntries(Object.entries(kit).filter(([path]) => !Object.hasOwn(stale, path)))
+  assert.equal(requireGrounding("garnet-labs/posthog", { exec: response(base), log }).grounded, true)
+  const observed = groundingAt("garnet-labs/posthog", null, { exec: response(base), observedApps: new Set(["Greptile"]) })
+  assert.deepEqual(observed.files, { "greptile.json": kit["greptile.json"] })
+  const rules = groundingAt("garnet-labs/posthog", null, {
+    exec: response({ ...base, ".greptile": null, ".greptile/rules.md": `# Local rules\n\n${PREVIOUS_CANONICAL_PARAGRAPHS.at(-1)}\n` }),
+  })
+  assert.deepEqual(rules.files, { ".greptile/rules.md": `# Local rules\n\n${canonicalParagraph()}\n` })
 })
 
 test("upstream-based plans carry approved guidance onto the base and two-commit replay", () => {
@@ -444,7 +492,7 @@ test("ground dry-run is read-only and reports conflicts instead of writing parti
   const rows = await ground(["posthog", "--dry-run"], { exec, log: (line) => lines.push(line), save: () => assert.fail("dry-run wrote ledger") })
   assert.equal(rows[0].conflict, false)
   assert.match(lines.join("\n"), /2 \| 0 \| 0 \| 0 \| 0/)
-  assert.match(lines.join("\n"), /Greptile: not installed/)
+  assert.match(lines.join("\n"), /Greptile: no recent fork PR output; skipping absent greptile\.json/)
   await assert.rejects(ground([], { log: () => {} }), /requires/)
   await assert.rejects(ground(["posthog", "--dry-run"], { exec: () => { throw new Error("HTTP 500") }, log: () => {} }), /HTTP 500/)
 })
