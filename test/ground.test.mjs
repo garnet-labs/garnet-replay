@@ -14,7 +14,7 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "4cb76c245f7153bd2f9ff452c878e67f82f25cc4")
+  assert.equal(KIT_SOURCE.sha, "eed58a04084e8999fafc04a8f7cecd0d6cc2c6f8")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
@@ -178,6 +178,16 @@ test("grounding replaces prior kit bytes and paragraphs without retaining legacy
     ".greptile/rules.md": `${PREVIOUS_CANONICAL_PARAGRAPH}\n${PREVIOUS_CANONICAL_PARAGRAPH}`,
   })
   assert.equal(ambiguousRules.rows.find((row) => row.path === ".greptile/rules.md").status, "conflict-manual")
+})
+
+test("grounding upgrades the 4cb76c2 kit without duplicating local guidance", () => {
+  const kit = reviewerKit()
+  const paragraph = PREVIOUS_CANONICAL_PARAGRAPHS.at(-1)
+  const exact = kit["REVIEW.md"].replace(canonicalParagraph(), () => paragraph)
+  const local = `# Local policy\n\n${paragraph}\n`
+  const state = planGrounding({ ...kit, "REVIEW.md": exact, ".pr_agent.toml": kit[".pr_agent.toml"].replace(canonicalParagraph(), () => paragraph) })
+  assert.deepEqual(state.files, { "REVIEW.md": kit["REVIEW.md"], ".pr_agent.toml": kit[".pr_agent.toml"] })
+  assert.equal(mergeReviewer("REVIEW.md", local), `# Local policy\n\n${canonicalParagraph()}\n`)
 })
 
 test("grounding upgrades the cbc0ebe kit: exact bytes are replaced and its paragraph is swapped in place", () => {
