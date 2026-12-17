@@ -188,6 +188,18 @@ test("monitoring controls require the exact integration author and full template
   assert.equal(findResidue("Written by Devin", [comment]), "Written by Devin")
 })
 
+test("current monitoring controls exempt only the integration's full template", () => {
+  const body = "<!-- devin-pr-monitoring-controls -->\n"
+    + "I'll fix CI failures and address comments from users with write access that start with 'Devin'.\n\n"
+    + "- [ ] Stop Devin from responding to comments, CI failures, and merge conflicts\n"
+  const comment = { user: "devin-ai-integration[bot]", body }
+  assert.equal(findResidue("Routine change", [comment]), null)
+  assert.equal(findResidue("Routine change", [{ ...comment, body: body.replace("[ ]", "[x]") }]), null)
+  assert.equal(findResidue("Routine change", [{ ...comment, user: "someone-else" }]), "devin")
+  assert.equal(findResidue("Routine change", [{ ...comment, body: body.replace("responding", "replying") }]), "devin")
+  assert.equal(findResidue("Routine change", [{ ...comment, body: `${body}Extra Devin text` }]), "devin")
+})
+
 test("public JSON is fetched anonymously from only the supported selector", async () => {
   const calls = []
   const selected = await publicProfile(`${LINK}&utm_source=github`, { fetchImpl: async (url, options) => {
