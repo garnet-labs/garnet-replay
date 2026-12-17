@@ -104,7 +104,587 @@
       "observedAt": "2026-12-02T19:49:48.642Z"
     }
   ],
-  "replays": [],
+  "replays": [
+    {
+      "upstreamPr": 20229,
+      "forkPr": 53,
+      "branch": "deps/esbuild-0282",
+      "scope": "pr-base-to-head",
+      "mode": "replay",
+      "baseSha": "3daaac06021000d76bc6b294b8dcc057e5f90205",
+      "headSha": "498e1aa6409e7a8bc916582e5f802f0237bd09c3",
+      "forkHeadSha": "0757b3bd2d0abbff008be21d4706e1df9c90612b",
+      "firstSha": null,
+      "firstCommitSha": null,
+      "transition": null,
+      "record": "fork-workflow",
+      "ecosystem": "pnpm",
+      "state": "recorded",
+      "study": {
+        "title": "chore(deps-dev): bump esbuild from 0.28.1 to 0.28.2",
+        "class": "native binary and install script",
+        "kind": "real",
+        "compare": {
+          "ref": "deps/esbuild-0282-base",
+          "head": "54a1adb1d508b26e2858818a24df2260a060c28d",
+          "profiles": [
+            {
+              "runId": 50151892008,
+              "profileId": "01a285ba-f3dc-7601-ad6d-3d12c4dff568"
+            },
+            {
+              "runId": 50152772971,
+              "profileId": "01a285bf-0cdd-7124-8d2e-197ec972d7b5"
+            },
+            {
+              "runId": 50152826412,
+              "profileId": "01a285c1-306f-7f4c-b6c4-1c1d7ee9a7a3"
+            },
+            {
+              "runId": 50153711476,
+              "profileId": "01a285c3-1f9a-7dad-9679-cac21b291383"
+            },
+            {
+              "runId": 50153762578,
+              "profileId": "01a285c5-7c14-74dd-b258-694d055bf28f"
+            }
+          ]
+        },
+        "workflow": ".github/workflows/garnet-record.yml",
+        "job": "dep-install",
+        "workload": "corepack enable && pnpm install --no-frozen-lockfile",
+        "prepareRun": 50156713026,
+        "hostRun": 50157897276,
+        "verification": "PASS",
+        "verdict": "changed",
+        "capture": "best-effort",
+        "headRun": {
+          "runId": 50158861385,
+          "profileId": "01a285dc-13fa-714b-be42-14baf9496a3b"
+        },
+        "rerun": {
+          "attempt": 2,
+          "runId": 50158861385,
+          "profileId": "01a285de-afb2-7a7e-858b-99b932f8ef77",
+          "outcome": "unchanged",
+          "changedJobs": 0,
+          "verification": "PASS"
+        },
+        "result": "nothing new",
+        "reason": "The first attempt flagged an untied runner provisioning connection and zero changed workload jobs. The rerun recorded nothing new."
+      }
+    },
+    {
+      "upstreamPr": 20230,
+      "forkPr": 52,
+      "branch": "deps/vite-735",
+      "scope": "pr-base-to-head",
+      "mode": "replay",
+      "baseSha": "eaf8f6b3dc0540fd51888ee07a038a65793e3634",
+      "headSha": "afe64f33f2bd68567fdca3a79c46c6df6701f66e",
+      "forkHeadSha": "3bf9f5077c6af1874b52e7b693a0acb9b4e4c3e3",
+      "firstSha": null,
+      "firstCommitSha": null,
+      "transition": null,
+      "record": "fork-workflow",
+      "ecosystem": "pnpm",
+      "state": "recorded",
+      "study": {
+        "title": "chore(deps-dev): bump vite from 6.4.3 to 7.3.5",
+        "class": "build tool",
+        "kind": "real",
+        "compare": {
+          "ref": "deps/vite-735-base",
+          "head": "86093983545272af65fbf6d7899568392077a69c",
+          "profiles": [
+            {
+              "runId": 50151901894,
+              "profileId": "01a285ba-a433-7673-921d-47f2ac975d23"
+            },
+            {
+              "runId": 50152778227,
+              "profileId": "01a285be-60f2-7499-aeaf-c619261d59b7"
+            },
+            {
+              "runId": 50152834023,
+              "profileId": "01a285c1-6111-7174-aef5-620957c6047c"
+            },
+            {
+              "runId": 50153769985,
+              "profileId": "01a285c3-781e-7e67-bc01-9da46fb53e3d"
+            },
+            {
+              "runId": 50155609935,
+              "profileId": "01a285cb-e252-787b-8c2d-241f9668112b"
+            }
+          ]
+        },
+        "workflow": ".github/workflows/garnet-record.yml",
+        "job": "dep-install",
+        "workload": "corepack enable && pnpm install --no-frozen-lockfile",
+        "prepareRun": 50156717437,
+        "hostRun": 50157058149,
+        "verification": "PASS",
+        "verdict": "unchanged",
+        "capture": "best-effort",
+        "headRun": {
+          "runId": 50158052916,
+          "profileId": "01a285d8-54fa-7ff1-9332-bb82149cbba4"
+        },
+        "rerun": null,
+        "result": "nothing new",
+        "reason": "No new behavior was recorded in the dependency-install job."
+      }
+    },
+    {
+      "upstreamPr": 23684,
+      "forkPr": 55,
+      "branch": "deps/pnpm-12",
+      "scope": "pr-base-to-head",
+      "mode": "replay",
+      "baseSha": "bc1a2e9879ce966d8cabee7eb491de8145e54636",
+      "headSha": "5420bad802805b67a23d1b019b22b9bb00c64d3a",
+      "forkHeadSha": "9c309bc46b483d86044409b55e814c0f298b5761",
+      "firstSha": null,
+      "firstCommitSha": null,
+      "transition": null,
+      "record": "fork-workflow",
+      "ecosystem": "pnpm",
+      "state": "recorded",
+      "study": {
+        "title": "chore: upgrade to pnpm 12",
+        "class": "package-manager toolchain",
+        "kind": "real",
+        "compare": {
+          "ref": "deps/pnpm-12-base",
+          "head": "b988bf32f5a74620bf9ad8437cd3dcde62aaee12",
+          "profiles": [
+            {
+              "runId": 50151915121,
+              "profileId": "01a285bb-216c-7f0d-8e61-a89cd65166c5"
+            },
+            {
+              "runId": 50152787808,
+              "profileId": "01a285be-8333-7cec-b65e-2c0cdd44f902"
+            },
+            {
+              "runId": 50152839925,
+              "profileId": "01a285c1-0d6f-7cdb-97fb-b1393aab3277"
+            },
+            {
+              "runId": 50153727046,
+              "profileId": "01a285c3-0298-7dd6-907d-5762e356c995"
+            },
+            {
+              "runId": 50153778632,
+              "profileId": "01a285c5-8bf7-7804-a14a-8a5a0aae2a59"
+            }
+          ]
+        },
+        "workflow": ".github/workflows/garnet-record.yml",
+        "job": "dep-install",
+        "workload": "corepack enable && pnpm install --no-frozen-lockfile",
+        "prepareRun": 50156721421,
+        "hostRun": 50159576296,
+        "verification": "PASS",
+        "verdict": "changed",
+        "capture": "best-effort",
+        "headRun": {
+          "runId": 50160594300,
+          "profileId": "01a285e3-ec2f-7fc0-8a0b-5ff6191ef4d0"
+        },
+        "rerun": {
+          "attempt": 2,
+          "runId": 50160594300,
+          "profileId": "01a285e8-2231-7725-8db4-73866df53818",
+          "outcome": "unchanged",
+          "changedJobs": 0,
+          "verification": "profile and recorder verified"
+        },
+        "result": "nothing new",
+        "reason": "The first attempt flagged background clock-sync traffic and zero changed workload jobs. The rerun recorded nothing new."
+      }
+    },
+    {
+      "upstreamPr": 24459,
+      "forkPr": 51,
+      "branch": "deps/mcp-sdk-1322",
+      "scope": "pr-base-to-head",
+      "mode": "replay",
+      "baseSha": "d644053227b723a0cf031080348a40a933ed1265",
+      "headSha": "4569e22a88d0c59e06c1e6aaec619b06a2ff608f",
+      "forkHeadSha": "c4cf169f1b9d97ec65ffe9962d40da461454ace3",
+      "firstSha": null,
+      "firstCommitSha": null,
+      "transition": null,
+      "record": "fork-workflow",
+      "ecosystem": "pnpm",
+      "state": "recorded",
+      "study": {
+        "title": "chore(deps): bump @modelcontextprotocol/sdk from 1.32.1 to 1.32.2",
+        "class": "routine version bump",
+        "kind": "real",
+        "compare": {
+          "ref": "deps/mcp-sdk-1322-base",
+          "head": "c130a320f0b44251e222d6fa2af5a854214eb3ed",
+          "profiles": [
+            {
+              "runId": 50151924316,
+              "profileId": "01a285bb-56ce-7689-bf96-c346fcf15ee2"
+            },
+            {
+              "runId": 50152794077,
+              "profileId": "01a285bf-f51f-7cf3-b724-102e68b9a195"
+            },
+            {
+              "runId": 50152847262,
+              "profileId": "01a285c3-34aa-75df-9210-0c627c3f2b7d"
+            },
+            {
+              "runId": 50153786282,
+              "profileId": "01a285c6-9128-7b47-a60f-22cd2f8bb130"
+            },
+            {
+              "runId": 50155616359,
+              "profileId": "01a285ce-767f-7299-b40b-4f4c12b37a39"
+            }
+          ]
+        },
+        "workflow": ".github/workflows/garnet-record.yml",
+        "job": "dep-install",
+        "workload": "corepack enable && pnpm install --no-frozen-lockfile",
+        "prepareRun": 50156726091,
+        "hostRun": 50156925809,
+        "verification": "PASS",
+        "verdict": "changed",
+        "capture": "best-effort",
+        "headRun": {
+          "runId": 50157190899,
+          "profileId": "01a285d4-1dc0-7a05-80de-1d8a6415c807"
+        },
+        "rerun": {
+          "attempt": 2,
+          "runId": 50157190899,
+          "profileId": "01a285d9-0cc0-7ca4-9b9b-6687d3f824e8",
+          "outcome": "unchanged",
+          "changedJobs": 0,
+          "verification": "PASS"
+        },
+        "result": "nothing new",
+        "reason": "The first attempt flagged background clock-sync traffic and zero changed workload jobs. The rerun recorded nothing new."
+      }
+    },
+    {
+      "upstreamPr": 25004,
+      "forkPr": 56,
+      "branch": "deps/undici-8122",
+      "scope": "pr-base-to-head",
+      "mode": "replay",
+      "baseSha": "afb4e699248a98779a8de4a614d3a3b8545771bd",
+      "headSha": "04d73430c7bfd26c208d9c362b80deea4c19750d",
+      "forkHeadSha": "68026ca53f02bf07c81630883c6ae2435d981800",
+      "firstSha": null,
+      "firstCommitSha": null,
+      "transition": null,
+      "record": "fork-workflow",
+      "ecosystem": "pnpm",
+      "state": "recorded",
+      "study": {
+        "title": "chore(deps): bump undici from 8.9.0 to 8.12.2",
+        "class": "routine version bump",
+        "kind": "real",
+        "compare": {
+          "ref": "deps/undici-8122-base",
+          "head": "153e34219351374930d8ecfe178bf0a05dc8a5ef",
+          "profiles": [
+            {
+              "runId": 50151932910,
+              "profileId": "01a285bc-2e94-7c30-958b-ca692dfbe59e"
+            },
+            {
+              "runId": 50152801846,
+              "profileId": "01a285c0-5eae-73ca-a060-fd0d84b6b0d7"
+            },
+            {
+              "runId": 50152853363,
+              "profileId": "01a285c4-ca7f-7f49-8bdf-ccb0178f6b00"
+            },
+            {
+              "runId": 50153794532,
+              "profileId": "01a285c7-9823-70ad-b520-655d65bee521"
+            },
+            {
+              "runId": 50155623439,
+              "profileId": "01a285cc-b5fd-70ed-9c8a-7f18d502ce70"
+            }
+          ]
+        },
+        "workflow": ".github/workflows/garnet-record.yml",
+        "job": "dep-install",
+        "workload": "corepack enable && pnpm install --no-frozen-lockfile",
+        "prepareRun": 50156730950,
+        "hostRun": 50160490120,
+        "verification": "PASS",
+        "verdict": "unchanged",
+        "capture": "best-effort",
+        "headRun": {
+          "runId": 50161306699,
+          "profileId": "01a285e7-7b38-7ee1-897c-fc9c71d40025"
+        },
+        "rerun": null,
+        "result": "nothing new",
+        "reason": "No new behavior was recorded in the dependency-install job."
+      }
+    },
+    {
+      "upstreamPr": 25071,
+      "forkPr": 50,
+      "branch": "deps/sveltejs-kit-3.4.0",
+      "scope": "pr-base-to-head",
+      "mode": "replay",
+      "baseSha": "db076a30e0fe348c873ad159eabc8a89f84b5b63",
+      "headSha": "7958bafd5e10c17617b2749bb3e57da1bf79d457",
+      "forkHeadSha": "64ff31b6ca08fb3640415d0121ea142b3bd9bf92",
+      "firstSha": null,
+      "firstCommitSha": null,
+      "transition": null,
+      "record": "fork-workflow",
+      "ecosystem": "pnpm",
+      "state": "recorded",
+      "study": {
+        "title": "chore(deps-dev): bump @sveltejs/kit from 2.70.2 to 3.4.0 and migrate the SvelteKit example",
+        "class": "framework and build tool",
+        "kind": "real",
+        "compare": {
+          "ref": "deps/sveltekit-3-base",
+          "head": "dd7c11617620ca77bfb9906620d84bc07ef7b89d",
+          "profiles": [
+            {
+              "runId": 50144768347,
+              "profileId": "01a28599-e9d1-7054-9acf-72b56359eed5"
+            },
+            {
+              "runId": 50145506559,
+              "profileId": "01a2859d-4127-7c01-acfa-f8276af4e421"
+            },
+            {
+              "runId": 50146203515,
+              "profileId": "01a285a0-fc14-782b-b1f5-d37b0daa1d10"
+            },
+            {
+              "runId": 50147064764,
+              "profileId": "01a285a4-7a27-7132-99ff-870e8f130b74"
+            },
+            {
+              "runId": 50147725630,
+              "profileId": "01a285aa-2096-7915-9bc8-f80927d51166"
+            }
+          ]
+        },
+        "workflow": ".github/workflows/garnet-record.yml",
+        "job": "dep-install",
+        "workload": "corepack enable && pnpm install --no-frozen-lockfile",
+        "prepareRun": 50144446775,
+        "hostRun": 50151651053,
+        "verification": "PASS",
+        "verdict": "unchanged",
+        "capture": "best-effort",
+        "headRun": {
+          "runId": 50151866053,
+          "profileId": "01a285bc-04e5-7de8-89fb-14cfc47d7197"
+        },
+        "rerun": null,
+        "result": "nothing new",
+        "reason": "No new behavior was recorded in the dependency-install job."
+      }
+    },
+    {
+      "upstreamPr": 25073,
+      "forkPr": 54,
+      "branch": "deps/svelte-adapter-635",
+      "scope": "pr-base-to-head",
+      "mode": "replay",
+      "baseSha": "afb4e699248a98779a8de4a614d3a3b8545771bd",
+      "headSha": "1163df61cd52b478930ff6bda351a431c59c2843",
+      "forkHeadSha": "a853f6edc1db348143dfc5bc086d3fbb25874d03",
+      "firstSha": null,
+      "firstCommitSha": null,
+      "transition": null,
+      "record": "fork-workflow",
+      "ecosystem": "pnpm",
+      "state": "recorded",
+      "study": {
+        "title": "chore(deps-dev): bump @sveltejs/adapter-vercel from 6.3.3 to 6.3.5",
+        "class": "build adapter and transitive install dependencies",
+        "kind": "real",
+        "compare": {
+          "ref": "deps/svelte-adapter-635-base",
+          "head": "19e9d727689678c736a71b2ccdb8af62366e467c",
+          "profiles": [
+            {
+              "runId": 50151939226,
+              "profileId": "01a285bb-8c1b-77a6-a1e3-0c03cb25935a"
+            },
+            {
+              "runId": 50152810347,
+              "profileId": "01a285be-ea86-794e-99f8-fed7b48c33d2"
+            },
+            {
+              "runId": 50152861434,
+              "profileId": "01a285c2-2b04-72e3-b260-59403f81d2a2"
+            },
+            {
+              "runId": 50153801621,
+              "profileId": "01a285c5-a89d-739f-a168-a75d6fd3be46"
+            },
+            {
+              "runId": 50155630829,
+              "profileId": "01a285cd-c5c8-7f37-a657-5556f2e2de97"
+            }
+          ]
+        },
+        "workflow": ".github/workflows/garnet-record.yml",
+        "job": "dep-install",
+        "workload": "corepack enable && pnpm install --no-frozen-lockfile",
+        "prepareRun": 50156735493,
+        "hostRun": 50158924429,
+        "verification": "PASS",
+        "verdict": "unchanged",
+        "capture": "best-effort",
+        "headRun": {
+          "runId": 50159688458,
+          "profileId": "01a285e0-4d9a-7d07-9dec-13626777aa7f"
+        },
+        "rerun": null,
+        "result": "nothing new",
+        "reason": "No new behavior was recorded in the dependency-install job."
+      }
+    },
+    {
+      "upstreamPr": 25100,
+      "forkPr": null,
+      "branch": "deps/nuxt-464",
+      "scope": "pr-base-to-head",
+      "mode": "replay",
+      "baseSha": "b7315bda348858e11e0fd0ec8fc5a04192b57a6a",
+      "headSha": "767834d464298fcb44e926c791f0cf0b73a1cf9a",
+      "forkHeadSha": null,
+      "firstSha": null,
+      "firstCommitSha": null,
+      "transition": null,
+      "record": "fork-workflow",
+      "ecosystem": "pnpm",
+      "state": "undeterminable",
+      "study": {
+        "title": "chore(deps-dev): bump nuxt from 3.21.10 to 4.6.4",
+        "class": "framework and build tool",
+        "kind": "real",
+        "compare": {
+          "ref": "deps/nuxt-464-base",
+          "head": "dbf4a88eed5541a25e756d00525a074025ff56d7",
+          "profiles": [
+            {
+              "runId": 50151947608,
+              "profileId": "01a285ba-f24e-7b72-9665-59e936ae73ba"
+            },
+            {
+              "runId": 50152818866,
+              "profileId": "01a285c0-6720-72e6-8736-68154fc11eef"
+            },
+            {
+              "runId": 50152868656,
+              "profileId": "01a285c2-96a6-711a-9624-d3da96df0f06"
+            },
+            {
+              "runId": 50153807883,
+              "profileId": "01a285c4-f00c-7dfc-92b8-1a37a025a4b8"
+            },
+            {
+              "runId": 50155637574,
+              "profileId": "01a285cc-821c-7ebc-bff5-4243b29c052a"
+            }
+          ]
+        },
+        "workflow": ".github/workflows/garnet-record.yml",
+        "job": "dep-install",
+        "workload": "corepack enable && pnpm install --no-frozen-lockfile",
+        "prepareRun": 50156739351,
+        "hostRun": null,
+        "verification": null,
+        "verdict": null,
+        "capture": null,
+        "headRun": null,
+        "rerun": null,
+        "result": "couldn't tell",
+        "reason": "Hosted admission blocked a duplicate of the open historical replay. The five-run comparison branch was recorded but not used by a cohort replay.",
+        "historical": {
+          "forkPr": 47,
+          "head": "28829d03aec7fa56616c600534a1fea51f999e07",
+          "base": "dab12a6b7287bd939f02356e58effc51f818b35e",
+          "branch": "deps/nuxt-4.6.4",
+          "baseBranch": "nuxt-upgrade",
+          "baseRuns": 1,
+          "runId": 47037682105,
+          "profileId": "01a23a3b-b0d8-7459-9ca8-fb21e683a4d5",
+          "verdict": "changed",
+          "changedJobs": 0,
+          "verification": "PASS"
+        }
+      }
+    },
+    {
+      "upstreamPr": null,
+      "forkPr": 49,
+      "branch": "ci/dependency-install-connectivity",
+      "scope": "pr-base-to-head",
+      "mode": "replay",
+      "baseSha": "dd7c11617620ca77bfb9906620d84bc07ef7b89d",
+      "headSha": "af0e927bee08627348ccd7866a02dfe94e5a669a",
+      "forkHeadSha": "af0e927bee08627348ccd7866a02dfe94e5a669a",
+      "record": "fork-workflow",
+      "ecosystem": "pnpm",
+      "state": "recorded",
+      "study": {
+        "kind": "constructed",
+        "result": "excluded",
+        "compare": {
+          "ref": "deps/sveltekit-3-base",
+          "head": "dd7c11617620ca77bfb9906620d84bc07ef7b89d",
+          "profiles": [
+            {
+              "runId": 50144768347,
+              "profileId": "01a28599-e9d1-7054-9acf-72b56359eed5"
+            },
+            {
+              "runId": 50145506559,
+              "profileId": "01a2859d-4127-7c01-acfa-f8276af4e421"
+            },
+            {
+              "runId": 50146203515,
+              "profileId": "01a285a0-fc14-782b-b1f5-d37b0daa1d10"
+            },
+            {
+              "runId": 50147064764,
+              "profileId": "01a285a4-7a27-7132-99ff-870e8f130b74"
+            },
+            {
+              "runId": 50147725630,
+              "profileId": "01a285aa-2096-7915-9bc8-f80927d51166"
+            }
+          ]
+        },
+        "workflow": ".github/workflows/garnet-record.yml",
+        "job": "dep-install",
+        "verdict": "changed",
+        "capture": "best-effort",
+        "headRun": {
+          "runId": 50149082627,
+          "profileId": "01a285af-0d45-74d0-86fb-f17575e08c83"
+        },
+        "reason": "The step recorded the example.com connection against five runs. Closed as constructed; excluded from all cohort totals. The App comment did not carry a constructed marker."
+      }
+    }
+  ],
   "evidence": [],
   "cohorts": [],
   "consumption": [],
@@ -122,5 +702,5 @@
       "state": "unstarted"
     }
   },
-  "stage": 0
+  "stage": 1
 }
