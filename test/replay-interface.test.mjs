@@ -281,6 +281,15 @@ test("execution stops on moved plans and verifies the recorded head before savin
     assert.equal(liveArgs.includes("--no-draft"), draft === false)
   }
   await assert.rejects(executeReplayJob({ ...input, draft: "false" }, seams), /draft must be a boolean/)
+  for (const dependency_only of [undefined, true, false]) {
+    const forwarding = { ...seams, live: async (args, opts) => { liveArgs = args; return seams.live(args, opts) } }
+    const prepared = await executeReplayJob({ ...input, dependency_only }, forwarding)
+    assert.equal(prepared.dependency_only, dependency_only ?? false)
+    assert.equal(liveArgs.includes("--dependency-only"), dependency_only === true)
+    await executeReplayJob({ ...input, action: "start", signature: prepared.signature, dependency_only }, forwarding)
+    assert.equal(liveArgs.includes("--dependency-only"), dependency_only === true)
+  }
+  await assert.rejects(executeReplayJob({ ...input, dependency_only: "true" }, seams), /dependency_only must be a boolean/)
   const recording = { ...seams, live: async (args, opts) => { liveArgs = args; return seams.live(args, opts) } }
   const recorded = await executeReplayJob({ ...input, recordJob: "ci-agent-egress.yml/images" }, recording)
   assert.equal(recorded.recordJob, "ci-agent-egress.yml/images")

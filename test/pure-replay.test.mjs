@@ -823,6 +823,51 @@ test("livePr: onboarded fork plans a pure single-commit replay", async () => {
   assert.doesNotMatch(result.plan.body, NO_UPSTREAM)
 })
 
+test("livePr: dependency-only replay projects dependency fields and keeps the upstream claim", async () => {
+  const fallback = liveExec({ recording: true })
+  const base = { name: "example", dependencies: { example: "1.0.0" }, scripts: { test: "node --test" } }
+  const head = { name: "renamed", dependencies: { example: "2.0.0" }, overrides: { leaf: "3.0.0" }, scripts: { test: "node --test tests/regression.js" } }
+  const files = [
+    { filename: "package.json", status: "modified" },
+    { filename: "package-lock.json", status: "modified" },
+    { filename: "tests/regression.js", status: "added" },
+    { filename: "docs/notes.md", status: "modified" },
+    { filename: "src/index.js", status: "modified" },
+  ]
+  const read = (manifest, changed = files, forkBlob = "same") => (command, args) => {
+    const path = args[1] ?? ""
+    if (path.endsWith("/pulls/501")) return JSON.stringify({ title: "upgrade example to 2.0.0 (advisory details)", base: { sha: SHA_A }, head: { sha: SHA_B } })
+    if (path.endsWith("/pulls/501/files")) return JSON.stringify(changed)
+    if (path.includes("/contents/package.json?") && args.includes("Accept: application/vnd.github.raw")) {
+      return JSON.stringify(path.endsWith(SHA_A) ? base : manifest, null, 2) + "\n"
+    }
+    if (/\/contents\/package(?:-lock)?\.json\?/.test(path)) return JSON.stringify({ sha: path.includes(FORK) ? forkBlob : "same" })
+    return fallback(command, args)
+  }
+  const args = ["posthog", "--pr", "501", "--dependency-only", "--dry-run"]
+  const dryRun = (exec, flags = args) => livePr(flags, { exec, log: () => {}, save: () => assert.fail("dry run must not save") })
+  const { plan } = await dryRun(read(head))
+  assert.equal(plan.singleCommit, true)
+  assert.equal(plan.forkDefaultSha, SHA_C)
+  assert.equal(plan.title, "chore(deps): update dependency manifests")
+  assert.match(plan.messages.change, /^chore\(deps\): update dependency manifests\n/)
+  assert.deepEqual(plan.paths, ["package-lock.json", "package.json"])
+  assert.deepEqual(plan.steps.find((step) => step.id === "change-head").args.slice(-2), ["--", "package-lock.json"])
+  const manifest = plan.steps.find((step) => step.id === "change-manifest:package.json").writeFileContent.content
+  assert.deepEqual(JSON.parse(manifest), { ...base, dependencies: head.dependencies, overrides: head.overrides })
+  assert.doesNotMatch(JSON.stringify(plan), /advisory details|regression\.js|docs\/notes|src\/index/)
+  const manual = withReplayIdentity(purePlan({ upstreamTitle: "update example to 2.0.0" }))
+  assert.equal(plan.logicalId, manual.logicalId)
+  assert.notEqual(plan.attemptId, manual.attemptId)
+  const other = withReplayIdentity({ ...plan, upstreamPr: 502 })
+  const known = { number: 12, headRefName: plan.branch, title: plan.title, body: plan.body }
+  assert.equal(replayAdmissionConflict({ replays: [] }, other, [{ ...known, headRefName: "chore/other" }]), null)
+  assert.equal(replayAdmissionConflict({ replays: [] }, manual, [known]), known)
+  await assert.rejects(dryRun(read({ ...base, scripts: head.scripts }, [files[0], files[2]])), /no npm dependency changes/)
+  await assert.rejects(dryRun(read(head, files, "different")), /requires the fork to hold/)
+  await assert.rejects(dryRun(read(head), [...args, "--two-commit"]), /requires an upstream PR replay/)
+})
+
 test("livePr: default-branch instrument bodies and inventory use the one planned SHA", async () => {
   const fallback = liveExec({ recording: true })
   const reads = []
