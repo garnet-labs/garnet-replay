@@ -39,6 +39,8 @@ test("grounding upgrades the 90b5cb9 reviewer kit and preserves customized polic
   assert.equal(plan.conflict, false)
   assert.deepEqual(plan.files, Object.fromEntries(Object.entries(kit).filter(([path, body]) => previous[path] !== body)))
   assert.equal(Object.keys(plan.files).length, 4)
+  const rawCodeRabbit = previous[".coderabbit.yaml"].replace(/^knowledge_base:\n  mcp:\n    usage: enabled\n\n/, "")
+  assert.deepEqual(planGrounding({ ...kit, ".coderabbit.yaml": rawCodeRabbit }).files, { ".coderabbit.yaml": kit[".coderabbit.yaml"] })
 
   const customize = (review) => `# Local policy\n\n${review}\nKeep this rule.\n`
   const upgraded = planGrounding({ ...previous, "REVIEW.md": customize(previous["REVIEW.md"]) })
@@ -62,6 +64,15 @@ test("grounding replaces the 622f7a0 reviewer kit bytes without conflict", () =>
     "REVIEW.md": previousMirror["REVIEW.md"].replace(new RegExp(`## ${fallback}\n\n${fallback}.*`), () => `## Greptile\n\n${oldMirror}`),
   }
   assert.deepEqual(planGrounding({ ...kit, ...previous }).files, Object.fromEntries(Object.keys(previous).map((path) => [path, kit[path]])))
+})
+
+test("grounding upgrades the original 60d290c CodeRabbit and PR-Agent kit bytes", () => {
+  const kit = reviewerKit()
+  const paths = [".coderabbit.yaml", ".pr_agent.toml"]
+  const previous = Object.fromEntries(paths.map((path) => [path, readFileSync(new URL(`./fixtures/60d290c-reviewer${path}`, import.meta.url), "utf8")]))
+  const plan = planGrounding({ ...kit, ...previous })
+  assert.equal(plan.conflict, false)
+  assert.deepEqual(plan.files, Object.fromEntries(paths.map((path) => [path, kit[path]])))
 })
 
 test("grounding upgrades the previous CodeRabbit kit without disabling MCP", () => {
