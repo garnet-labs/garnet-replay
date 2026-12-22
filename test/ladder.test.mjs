@@ -2172,6 +2172,9 @@ test("stage 2: mirror + merge-safety ride the default branch, never run fork cod
   assert.match(mirror, /check_run:\n\s+types: \[completed\]/)
   assert.match(mirror, /pull_request_target:\n\s+types: \[[^\]]*edited\]/)
   assert.match(mirror, /github\.event\.changes\.body != null && github\.event\.sender\.login != 'github-actions\[bot\]'/)
+  assert.match(mirror, /workflow_dispatch:\n\s+inputs:\n\s+pr:/)
+  assert.match(mirror, /github\.event_name == 'workflow_dispatch'\s+&& github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/)
+  assert.match(mirror, /contents: write[\s\S]*pull-requests: write/)
   assert.doesNotMatch(plan.body, /garnet\/evidence/)
   assert.match(mirror, /issue_comment:\n\s+types: \[created, edited\]/)
   assert.doesNotMatch(mirror, /--slurp/)
@@ -2341,6 +2344,7 @@ test("mirror repairs body edits before promoting an eligible draft, and does not
     let pr;
     let comments;
     let check;
+    let readyError;
     let writes;
     globalThis.fetch = async (url, init = {}) => {
       const path = new URL(url).pathname;
@@ -2358,8 +2362,11 @@ test("mirror repairs body edits before promoting an eligible draft, and does not
         assert.equal(pr.body, canonical);
         assert.equal(data.variables.id, "node");
         writes.push("ready");
-        pr.draft = false;
-        response = { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false, headRefOid: head } } } };
+        if (readyError) response = { errors: [readyError] };
+        else {
+          pr.draft = false;
+          response = { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false, headRefOid: head } } } };
+        }
       } else if (path.endsWith("/comments") && method === "POST") {
         assert.equal(data.body, "<!-- garnet:rereview-sent " + head + " coderabbit -->\\nCodeRabbit: ready for review");
         writes.push("receipt");
@@ -2371,6 +2378,7 @@ test("mirror repairs body edits before promoting an eligible draft, and does not
       pr = { node_id: "node", body: canonical, state: "open", draft: true, head: { sha: head, repo: { full_name: "o/r" } } };
       comments = [record];
       check = { name: "Garnet record ready", head_sha: head, app: { id: 1249875 }, status: "completed", conclusion: "success" };
+      readyError = null;
       writes = [];
     };
     reset();
@@ -2398,6 +2406,19 @@ test("mirror repairs body edits before promoting an eligible draft, and does not
     comments = [];
     await main();
     assert.deepEqual(writes, ["mirror"]);
+    reset();
+    pr.body = canonical.replace("Runtime Review", "Changed copy");
+    readyError = { type: "FORBIDDEN", message: "Resource not accessible by integration" };
+    const warnings = [];
+    console.warn = (message) => warnings.push(message);
+    await main();
+    assert.equal(pr.body, canonical);
+    assert.equal(pr.draft, true);
+    assert.deepEqual(writes, ["mirror", "ready"]);
+    assert.ok(warnings[0].includes("Resource not accessible by integration (markPullRequestReadyForReview)"));
+    reset();
+    readyError = { type: "NOT_FOUND", message: "Could not resolve to a node" };
+    await assert.rejects(main, /Could not resolve to a node/);
   `
   execFileSync(process.execPath, ["--input-type=module", "--eval", script], {
     env: { ...process.env, GITHUB_TOKEN: "test-token", GITHUB_REPOSITORY: "o/r", PR_NUMBER: "1", HEAD_SHA: HEAD40,
@@ -2422,13 +2443,32 @@ test("strict cohort counts only fresh, automated, accurate grounding and keeps m
   const input = { headSha: HEAD40, checkAt, record, comments: dispatches, outputs: [coderabbit] }
   const labeled = accurate.replace("removed 0", "removed 0 · mirrored PR-body copy")
   const qualified = labeled.replace("mirrored PR-body copy", "mirrored PR-body copy (unverified by this reviewer; verify against the garnet-runtime-review[bot] comment)")
+  const forkTest = accurate.replace("removed 0", "removed 0 · unverified PR-body mirror")
   const native = { ...dispatches[0], body: `<!-- garnet:rereview-sent ${HEAD40} coderabbit -->\nCodeRabbit: ready for review` }
   const scoreNative = (text) => scoreReviewerGrounding({ ...input, comments: [native], outputs: [{ ...coderabbit, text }] }).CodeRabbit
-  assert.equal(scoreNative(labeled), "grounded")
+  assert.equal(scoreNative(labeled), "unverified-mirror")
   for (const text of [labeled.replace(HEAD40, OTHER40), labeled.replace("outcome changed", "outcome unchanged"),
     labeled.replace("pr-base", "previous-push"), labeled.replace("cache.example.org", "invented.example.org"),
     labeled.replace("MainThread", "InventedThread")]) assert.equal(scoreNative(text), "ungrounded")
-  assert.equal(scoreNative(qualified), "grounded")
+  assert.equal(scoreNative(qualified), "unverified-mirror")
+  assert.equal(scoreNative(forkTest), "unverified-mirror")
+  for (const text of [forkTest.replace(HEAD40, HEAD40.slice(0, 7)), forkTest.replace(HEAD40, OTHER40),
+    forkTest.replace("outcome changed", "outcome unchanged"), forkTest.replace("added 1", "added 2"),
+    forkTest.replace("pr-base", "previous-push"), forkTest.replace("Garnet scope: pr-base\n", ""),
+    forkTest.replace("cache.example.org", "invented.example.org"), forkTest.replace("MainThread", "InventedThread"),
+    forkTest.replace("unverified PR-body mirror", "verified PR-body mirror")]) {
+    assert.equal(scoreNative(text), "ungrounded")
+  }
+  const observation = evaluateConsumption({
+    pr: { headRefOid: HEAD40 },
+    comments: [recordComment(FINAL_RECORD.replace('"chains":2', '"scope":"pr-base","outcome":"changed","changed":1,"added":1,"removed":0,"capture_quality":"best-effort"') + "\n" + record.body),
+      native, { user: { login: "coderabbitai[bot]" }, created_at: at, body: forkTest }],
+    checks: [{ name: "Garnet record ready", head_sha: HEAD40, app: { id: 1249875 }, status: "completed", conclusion: "success", completed_at: checkAt }],
+  })
+  assert.equal(observation.strictGrounding.CodeRabbit, "unverified-mirror")
+  assert.equal(observation.receipts[0].unverifiedMirror, true)
+  assert.equal(observation.receipts[0].qualifies, false)
+  assert.equal(observation.consumed, false)
   for (const text of [qualified.replace(HEAD40, OTHER40), qualified.replace("outcome changed", "outcome unchanged"),
     qualified.replace("pr-base", "previous-push"), qualified.replace("Garnet scope: pr-base\n", ""),
     qualified.replace("added 1", "added 2"), qualified.replace("cache.example.org", "invented.example.org"),

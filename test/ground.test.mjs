@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync
 import { execFileSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { canonicalParagraph, ground, groundingAt, groundingInventory, instrumentedRepos, KIT_SOURCE, mergeReviewer, planGrounding, PREVIOUS_CANONICAL_PARAGRAPH, PREVIOUS_CANONICAL_PARAGRAPHS, PREVIOUS_MIRROR_FALLBACK_PARAGRAPH, PREVIOUS_MIRROR_KIT_PARAGRAPH, PREVIOUS_VENDOR_PARAGRAPH, requireGrounding, reviewerGrounded, reviewerKit } from "../lib/ground.mjs"
+import { canonicalParagraph, ground, groundingAt, groundingInventory, instrumentedRepos, KIT_SOURCE, mergeReviewer, planGrounding, PREVIOUS_CANONICAL_PARAGRAPH, PREVIOUS_CANONICAL_PARAGRAPHS, PREVIOUS_FORK_TEST_FALLBACK, PREVIOUS_FORK_TEST_PARAGRAPH, PREVIOUS_MIRROR_FALLBACK_PARAGRAPH, PREVIOUS_MIRROR_KIT_PARAGRAPH, PREVIOUS_VENDOR_PARAGRAPH, requireGrounding, reviewerGrounded, reviewerKit } from "../lib/ground.mjs"
 import { carryReviewerGuidance, executePlan, GARNET_ACTION_PIN, planPureReplay, planReplay, planSetup } from "../lib/replay-pr.mjs"
 import { planPrepared } from "../lib/replay-prepared.mjs"
 import { livePr } from "../lib/commands.mjs"
@@ -14,23 +14,43 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "0c7873024d2a55e8168a03d1bd8f3089861e07d8")
+  assert.equal(KIT_SOURCE.sha, "fde25981f9ba95677bfa9e1b216740bac5707055")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
+    if (file !== "SKILL.md") {
+      assert.equal(metadata.source, `examples/reviewers/fork-test/${file}`)
+      assert.match(body.toString(), / · unverified PR-body mirror/)
+    }
   }
 })
 
-function previousMirrorKit() {
+function previousMirrorKit(previousParagraph = PREVIOUS_MIRROR_KIT_PARAGRAPH, previousFallbackText = PREVIOUS_MIRROR_FALLBACK_PARAGRAPH) {
   const kit = reviewerKit()
-  const fallback = kit["REVIEW.md"].split("\n").find((line) => line.startsWith("Fork-test PR-body mirror fallback:"))
+  const fallback = kit["REVIEW.md"].split("\n").find((line) => line.startsWith("Fork-test PR-body mirror fallback (opt-in config only):"))
   return Object.fromEntries(Object.entries(kit).map(([path, body]) => {
     const [canonical, currentFallback, previousCanonical, previousFallback] = path === "greptile.json"
-      ? [canonicalParagraph(), fallback, PREVIOUS_MIRROR_KIT_PARAGRAPH, PREVIOUS_MIRROR_FALLBACK_PARAGRAPH].map((text) => JSON.stringify(text).slice(1, -1))
-      : [canonicalParagraph(), fallback, PREVIOUS_MIRROR_KIT_PARAGRAPH, PREVIOUS_MIRROR_FALLBACK_PARAGRAPH]
+      ? [canonicalParagraph(), fallback, previousParagraph, previousFallbackText].map((text) => JSON.stringify(text).slice(1, -1))
+      : [canonicalParagraph(), fallback, previousParagraph, previousFallbackText]
     return [path, body.replace(canonical, () => previousCanonical).replace(currentFallback, () => previousFallback)]
   }))
 }
+
+test("grounding replaces the 0c78730 kit and preserves local additions in each adapter", () => {
+  const kit = reviewerKit()
+  const previous = previousMirrorKit(PREVIOUS_FORK_TEST_PARAGRAPH, PREVIOUS_FORK_TEST_FALLBACK)
+  const updated = Object.fromEntries(Object.entries(kit).filter(([path, body]) => previous[path] !== body))
+  assert.equal(Object.keys(updated).length, 4)
+  assert.deepEqual(planGrounding(previous).files, updated)
+  const rawCodeRabbit = previous[".coderabbit.yaml"].replace(/^knowledge_base:\n  mcp:\n    usage: enabled\n\n/, "")
+  assert.deepEqual(planGrounding({ ...kit, ".coderabbit.yaml": rawCodeRabbit }).files, { ".coderabbit.yaml": kit[".coderabbit.yaml"] })
+  for (const path of Object.keys(updated)) {
+    const customize = (body) => path === "greptile.json"
+      ? `${JSON.stringify({ ...JSON.parse(body), localPolicy: "keep" }, null, 2)}\n`
+      : `${body}\n# Local policy\n`
+    assert.equal(mergeReviewer(path, customize(previous[path])), customize(kit[path]), path)
+  }
+})
 
 test("grounding upgrades the 90b5cb9 reviewer kit and preserves customized policy", () => {
   const kit = reviewerKit()
@@ -261,7 +281,7 @@ test("grounding upgrades the cbc0ebe kit: exact bytes are replaced and its parag
   const paragraph = PREVIOUS_CANONICAL_PARAGRAPHS[1]
   assert.notEqual(paragraph, PREVIOUS_CANONICAL_PARAGRAPH)
   assert.notEqual(paragraph, canonicalParagraph())
-  assert.match(canonicalParagraph(), /Don't wait for Garnet: if no finalized `garnet:summary` is bound to the current head, review without it and say the runtime record isn't available yet\. Never poll or sleep for it\./)
+  assert.match(canonicalParagraph(), /Don't wait for Garnet: if neither the App comment nor an eligible fork-test mirror is usable, review without runtime evidence and say the runtime record isn't available yet\. Never poll or sleep for it\./)
   assert.doesNotMatch(paragraph, /Don't wait for Garnet/)
 
   const oldReview = readFileSync(new URL("./fixtures/cbc0ebe-reviewer-REVIEW.md", import.meta.url), "utf8")
