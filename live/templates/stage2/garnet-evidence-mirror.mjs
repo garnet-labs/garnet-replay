@@ -70,13 +70,23 @@ export function isTrustedEvidenceComment(comment) {
   )
 }
 
-function selectEvidenceComment(comments) {
-  const bound = comments.filter((comment) => {
-    if (!isTrustedEvidenceComment(comment)) return false
-    const match = COMMIT_RE.exec(comment.body)
-    return match !== null && match[1] === headSha
-  })
-  return bound.find((comment) => comment.body.includes(":v1:app.garnet.ai")) ?? bound[0] ?? null
+/** Whether the trusted App produced a finalized record for this exact head. */
+export function isFinalizedRecordFor(comment, head) {
+  if (!isTrustedEvidenceComment(comment) || comment.user?.type !== "Bot"
+    || comment.performed_via_github_app?.id !== 1249875
+    || comment.body.includes("garnet-control-plane-pending-pr-comment")
+    || COMMIT_RE.exec(comment.body)?.[1] !== head) return false
+  try {
+    const summary = JSON.parse(SUMMARY_RE.exec(comment.body)?.[1])
+    return summary?.status === "finalized" && summary.commit === head
+  } catch {
+    return false
+  }
+}
+
+/** Select the same finalized source for both mirroring and dispatch. */
+export function selectEvidenceComment(comments, head) {
+  return comments.findLast((comment) => isFinalizedRecordFor(comment, head)) ?? null
 }
 
 function section(inner) {
@@ -122,6 +132,8 @@ function preambleFor(head, stamp = { recorded: null, jobs: null }) {
     ].join(" "),
     "",
     `> Runtime evidence (Garnet, head \`${sha7}\`): \`<execution chain>\` → \`<destination>\` (\`<workflow>/<job>\`) — \`<Execution Profile URL>\``,
+    "",
+    "Copy the outcome and comparison scope from the finalized summary. State the scope as `Garnet scope: <scope>` (use `none` only for an explicit null scope). Quote names and addresses exactly.",
     "",
   ].join("\n")
   return preamble
@@ -201,6 +213,13 @@ function upsert(body, block) {
   return `${body.trimEnd()}\n\n${block}\n`
 }
 
+/** A pointer or an earlier snapshot is not an inline copy of the current record. */
+export function hasCurrentMirror(body, comment, head) {
+  if (typeof body !== "string" || hasDelimiterCollision(comment.body)) return false
+  const block = renderEvidenceSection(comment, head, Infinity)
+  return body.includes(block) && upsert(body, block) === body
+}
+
 async function main() {
   if (!process.env.GITHUB_TOKEN || !repo || !prNumber || !headSha) {
     throw new Error("GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER and HEAD_SHA are required")
@@ -210,7 +229,7 @@ async function main() {
     console.log(`PR head moved (${pr.head?.sha?.slice(0, 7)} != ${headSha.slice(0, 7)}); not mirroring a stale record.`)
     return
   }
-  const comment = selectEvidenceComment(await listComments())
+  const comment = selectEvidenceComment(await listComments(), headSha)
   const currentBody = pr.body ?? ""
   const bodyWithoutSection = removeSection(currentBody)
   const block = comment
@@ -221,6 +240,8 @@ async function main() {
     console.log("Evidence section already current; nothing to do.")
     return
   }
+  const current = await github(`/repos/${repo}/pulls/${prNumber}`)
+  if (current.head?.sha !== headSha || current.state !== "open" || (current.body ?? "") !== currentBody) return
   await github(`/repos/${repo}/pulls/${prNumber}`, {
     method: "PATCH",
     body: JSON.stringify({ body: nextBody }),

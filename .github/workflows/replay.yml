@@ -27,9 +27,9 @@ on:
         type: boolean
         default: false
       draft:
-        description: Open the fork PR as a draft. Set false on both prepare and start to open ready for review.
+        description: Open the fork PR as a draft rather than ready for review. Use the same setting on prepare and start.
         type: boolean
-        default: true
+        default: false
       base_branch:
         description: Fork branch to open the pull request against (never the default branch); empty uses the default branch
         type: string

@@ -407,8 +407,8 @@ ladder (one target ledger per upstream repository, one fork as the only write ta
                                                                     record inside the project's own pull request workflow
   ground <slug>|--all [--dry-run]                                  reviewer kit: add / identical / grounded / merge / conflict-manual
     live requires default-branch grounding; --allow-ungrounded explicitly overrides admission, not verify
-  setup <slug> [--job <workflow-file>/<job>] [--runs-on label] [--drop-job a,b] [--ecosystem e] [--work dir] [--dry-run]
-                                                                    one-time onboarding: recording as a ready pull request on the fork; merge it,
+  setup <slug> [--job <workflow-file>/<job>] [--runs-on label] [--drop-job a,b] [--ecosystem e] [--work dir] [--reviewers a,b] [--record-workflow p] [--replace-mirror] [--dry-run]
+                                                                    one-time onboarding: recording, reviewer guidance and the current-head mirror; merge it,
                                                                     then replays carry only the change
   fork <owner/repo> [--org garnet-labs]                             create the matching garnet-labs fork
   refresh <slug> [--work dir] [--dry-run]                            refresh a stale fork default branch from upstream

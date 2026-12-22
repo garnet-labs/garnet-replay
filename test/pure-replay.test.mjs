@@ -675,7 +675,7 @@ test("executePlan: ensure-base force-stages only the reviewer kit paths", async 
 
 // ---------------------------------------------------------------- livePr: refusal and pure mode
 
-const RECORDING_BODY = `on:\n  pull_request:\njobs:\n  record:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: garnet-org/action@${GARNET_ACTION_PIN}\n`
+const RECORDING_BODY = `name: Existing recorder\non:\n  pull_request:\njobs:\n  record:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: garnet-org/action@${GARNET_ACTION_PIN}\n`
 
 function liveExec({ recording, openPrs = [], recentPrs = [], commits = [
   { sha: SHA_C, commit: { message: "feat: earlier upstream push\n\nbody" } },
@@ -699,6 +699,7 @@ function liveExec({ recording, openPrs = [], recentPrs = [], commits = [
     if (args[1]?.includes(":.github/workflows")) {
       return JSON.stringify({ tree: recording ? [{ path: "garnet-record.yml", type: "blob" }] : [] })
     }
+    if (args[1]?.match(/\/contents\/\.github\/(?:workflows\/garnet-evidence-mirror\.yml|scripts\/garnet-(?:evidence-mirror|rereview)\.mjs)/)) throw new Error("gh: Not Found (HTTP 404)")
     if (args[1]?.includes("/contents/.github/workflows/")) return RECORDING_BODY
     if (args[1]?.includes("/contents/.github/dependabot.yml")) throw new Error("gh: Not Found (HTTP 404)")
     if (args[1]?.includes("/contents/src/")) return JSON.stringify({ sha: "same-blob" })
@@ -1079,7 +1080,8 @@ test("setup: Bun rejects malformed packageManager values without producing a pla
 test("setup: already-onboarded fork inventories the identical kit without writes", async () => {
   const lines = []
   const fallback = liveExec({ recording: true })
-  const exec = (cmd, args) => args[1]?.includes("/pulls?") ? "[]" : fallback(cmd, args)
+  const exec = (cmd, args) => args[1]?.includes("/pulls?") ? "[]"
+    : args[1]?.match(/\/contents\/\.github\/(?:workflows\/garnet-evidence-mirror\.yml|scripts\/garnet-(?:evidence-mirror|rereview)\.mjs)/) ? '{"type":"file"}' : fallback(cmd, args)
   const result = await setup(["posthog", "--dry-run"], { exec, log: (line) => lines.push(line), save: () => assert.fail("must not save") })
   assert.equal(result[0].grounded, true)
   assert.ok(lines.some((line) => /garnet-labs\/posthog \| 0 \| 5 \| 0 \| 0 \| 0/.test(line)))
@@ -1094,6 +1096,7 @@ test("setup: plans a single onboarding commit via dry run", async () => {
     if (args[1]?.includes(":.github/workflows")) return JSON.stringify({ tree: [] })
     if (args[1]?.includes("/git/trees/")) return JSON.stringify({ tree: [{ path: "pnpm-lock.yaml", type: "blob" }] })
     if (args[1]?.includes("/contents/.github/dependabot.yml")) throw new Error("gh: Not Found (HTTP 404)")
+    if (args[1]?.includes("/contents/.github/")) throw new Error("gh: Not Found (HTTP 404)")
     throw new Error(`unexpected gh call ${args.join(" ")}`)
   }
   const result = await setup(["posthog", "--dry-run"], { exec, log: (line) => lines.push(line), save: () => assert.fail("dry run must not save") })
@@ -1101,7 +1104,21 @@ test("setup: plans a single onboarding commit via dry run", async () => {
   assert.equal(result.plan.mode, "setup")
   assert.ok(result.plan.files.includes(".github/workflows/garnet-record.yml"))
   assert.ok(result.plan.files.includes(".github/dependabot.yml"), "adds Dependabot when the fork lacks it")
+  const mirror = result.plan.steps.find((step) => step.writeFileContent?.file.endsWith("garnet-evidence-mirror.yml")).writeFileContent.content
+  assert.match(mirror, /workflows: \["Garnet Runtime Visibility"\]/)
+  assert.ok(result.plan.files.includes(".github/scripts/garnet-rereview.mjs"))
+  assert.ok(!result.plan.steps.find((step) => step.id === "setup-pr").args.includes("--draft"))
   assert.match(lines.join("\n"), /setup plan/)
+})
+
+test("setup: installs the standard mirror alongside an existing recorder", async () => {
+  const { plan } = await setup(["posthog", "--reviewers", "qodo", "--dry-run"], {
+    exec: liveExec({ recording: true }), log: () => {}, save: () => assert.fail("must not save"),
+  })
+  const mirror = plan.steps.find((step) => step.writeFileContent?.file.endsWith("garnet-evidence-mirror.yml")).writeFileContent.content
+  assert.match(mirror, /workflows: \["Existing recorder"\]/)
+  assert.match(mirror, /GARNET_REVIEWERS: "qodo"/)
+  assert.ok(!plan.files.includes(".github/workflows/garnet-record.yml"))
 })
 
 test("carried fork workflow paths skip the vocabulary gate but keep leak and residue checks", () => {

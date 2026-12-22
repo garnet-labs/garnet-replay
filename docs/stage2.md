@@ -1,8 +1,11 @@
 # Stage 2: the target's own workflow and reviewers
 
 Stage 1 shows that a record exists and what it says. Stage 2 asks whether a
-review changes when the record is present. It is opt-in and lands as one pull
-request on the fork's default branch.
+review changes when the record is present. Standard `replay setup` installs
+the mirror and hosted reviewer commands on the fork's default branch. Use
+`replay setup <slug> --replace-mirror` after inspecting an existing mirror
+that needs an upgrade. The separate Stage 2 command also installs a merge
+gate and optional reviewer adapters.
 
 ```sh
 node bin/replay.mjs stage2 posthog --dry-run                      # print the plan and the files
@@ -50,12 +53,12 @@ Adapter files and `REVIEW.md` the fork already has are kept unless
 
 | File | Role |
 |---|---|
-| `.github/workflows/garnet-evidence-mirror.yml` | Runs when a recording workflow completes and again on every `issue_comment` the Garnet App creates or edits (other authors are filtered out before any step runs). Runs default-branch code with `pull-requests: write`, never the pull request's code. Copies the head-bound Garnet comment into the pull request description between `<!-- garnet:evidence:begin -->` and `<!-- garnet:evidence:end -->`, then runs the re-review step for the tools listed in `GARNET_REVIEWERS`. |
-| `.github/scripts/garnet-evidence-mirror.mjs` | The mirror. Accepts only comments from the Garnet App, only with a `garnet:commit` marker equal to the pull request head. The App appends jobs to one comment as they finish, so the copy names the recorded time and job count it holds and is refreshed on each edit; `replay consume` reports a copy whose register differs from the live comment as stale, not visible. Anything else writes a "pending" section, never an empty one. |
-| `.github/scripts/garnet-rereview.mjs` | Requests each configured reviewer once per head, only after the exact-head App record explicitly reports `status: finalized`. Finalized best-effort records qualify; pending, legacy status-less, absent, and stale records do not. There is no check polling. The step waits for the finalized comment to go 30 seconds without an edit (at most six waits), then re-checks the head, record, and existing requests. It calls Copilot, Devin, and Bugbot through their APIs and posts a comment for mention-driven tools. The comment records successfully dispatched reviewers in a hidden marker and adds the per-head lock only once all configured reviewers have been requested. Missing secrets and failed calls are logged; later runs skip already requested reviewers and can retry the others. App comment edits re-run the mirror; workflow concurrency serializes attempts. The comment carries the grounding ask inline: prefix runtime statements with `Runtime evidence (Garnet, head <sha7>):` and name the job and destination the record shows. |
+| `.github/workflows/garnet-evidence-mirror.yml` | Reconciles the current head on PR open, push, reopen, or ready-for-review, on recorder completion, on Garnet App comment updates, and on a successful `Garnet record ready` check. Runs only default-branch code. Jobs for the same PR are serialized. |
+| `.github/scripts/garnet-evidence-mirror.mjs` | Copies the trusted, finalized App comment into the PR description, between the evidence markers. Both the record's commit marker and summary commit must match the current head. Otherwise, the section reports that the current head has no finalized record. |
+| `.github/scripts/garnet-rereview.mjs` | Posts one command per configured hosted reviewer and head, after the App check succeeds and the description contains the current inline record. Drafts, pending records, stale copies, and pointer-only descriptions do not dispatch. Each command comment carries a per-reviewer, per-head marker; repeated workflow events do not repeat a posted command. |
 | Reviewer adapters | Thin per-tool files that point the tool at `REVIEW.md`: `.agents/skills/garnet-runtime-review/SKILL.md` (Devin), `.coderabbit.yaml`, `.greptile/config.json` + `.greptile/rules.md`, `.cursor/BUGBOT.md`, `.github/copilot-instructions.md` + `.github/skills/garnet-runtime-review/SKILL.md`, `.pr_agent.toml` (Qodo). Codex has no file adapter; it is mention-only. Files the fork already has are kept unless `--replace-adapters` is passed. |
 | `.github/workflows/garnet-merge-safety.yml` | Check `garnet/merge-safety`. Runs `replay decide` over the head-bound record when the Garnet App writes or edits its comment, or on manual dispatch with a pull request number. Merge passes; hold and undeterminable fail closed. Checks out only the pinned replay tooling, never pull request code. |
-| Devin Review timing | Devin Review reviews each commit once, and a later request for the same commit returns that first review, so a review started before the record never sees it. GitHub refuses `convertPullRequestToDraft` and `markPullRequestReadyForReview` for the workflow `GITHUB_TOKEN`, so the timing cannot be held through draft state. Turn Devin's automatic triggers off for the repository and let the re-review step request it through the API once the record for the head is final (`DEVIN_API_TOKEN` secret, plus `DEVIN_ORG_ID` variable for an organization key). |
+| Devin Review timing | Configure the native custom-reviewer rule for the cohort repositories with **Only once** and the **Garnet record ready** CI check. The mirror does not start Devin Review. |
 | `REVIEW.md` | Grounding rules for reviewers and review agents: validate the producer and current head, distinguish workload from runner background, and emit one standalone `Garnet evidence:` line on every review. |
 | `.github/workflows/garnet-record.yml` | Only when the fork has no recording workflow. Pass `--ecosystem <npm|pnpm|yarn|cargo|ruby|uv|go>`. OIDC shape: `contents: read`, `id-token: write`, no `api_token`. |
 
@@ -64,9 +67,16 @@ default branch. Until then `replay consume` reports the mirror as absent.
 
 ### Which reviewers, and why
 
-Default `--reviewers devin,coderabbit,greptile`: the three tools with observed
-head-bound receipts or exact contract utterances in the garnet-labs inventory
-(2026-09-22). `bugbot`, `copilot`, `qodo` and `codex` are available by name;
+Default `--reviewers devin,coderabbit,greptile`: native scheduling for Devin
+Review and command comments for CodeRabbit and Greptile. CodeRabbit's
+[review command](https://docs.coderabbit.ai/reference/review-commands) is
+`@coderabbitai review`. Greptile's
+[documented full-review trigger](https://www.greptile.com/docs/code-review/developer-essentials#starting-reviews)
+is a bare `@greptileai` PR comment; GitHub's re-request action is not the
+documented trigger and is not sent. Qodo is an opt-in fallback
+(`--reviewers devin,coderabbit,greptile,qodo`) and receives `/agentic_review`.
+These commands contain no custom review prompt. They require the corresponding
+hosted app to be enabled. `bugbot`, `copilot` and `codex` are available by name;
 their trigger paths are documented by the vendors but had no head-bound receipt
 in the inventory when this was written, so they are opt-in until a fork proof
 shows one. Reviewer output is telemetry, never enforcement. Stage 2 keeps
@@ -75,8 +85,8 @@ shows one. Reviewer output is telemetry, never enforcement. Stage 2 keeps
 
 ## Trust boundaries
 
-- The mirror and re-review step run from the default branch. They read the pull
-  request head SHA from the event and never check out or execute it.
+- The mirror and re-review step run from the default branch. They resolve the
+  live pull request head before writing and never check out or execute it.
 - The mirror and re-review step accept a comment as evidence only
   from the Garnet App logins (`garnet-runtime-review[bot]`,
   `garnet-runtime-review-dev[bot]`, `garnet-ai[bot]`), never
@@ -88,6 +98,17 @@ shows one. Reviewer output is telemetry, never enforcement. Stage 2 keeps
   head-bound App comment, no review is requested; no record is not a clean run.
 
 ## Consumption evidence
+
+`replay consume` and `replay harvest` report strict cohort grounding separately
+from diagnostic receipts. A qualifying response is newer than the head's
+readiness check and the automatic command, names the full head, and matches
+the finalized record's outcome, workload counts, scope, and all quoted names
+and addresses. Declare the raw scope on `Garnet scope: <scope>` (use `none`
+only for explicit null). Review outputs are bucketed as grounded, ungrounded,
+no-run, skipped, record-unavailable, or hand-prompted; only grounded counts.
+For Devin Review, include the observed `startedAt` and `source: "check-gated"`
+in the normalized findings JSON only when native rule provenance is verified.
+Mark manually started runs `source: "manual"`; unknown provenance does not count.
 
 ```sh
 node bin/replay.mjs consume https://github.com/garnet-labs/posthog/pull/<N>
