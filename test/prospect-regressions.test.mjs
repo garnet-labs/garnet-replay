@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { kitResponse } from "./fixtures/grounding.mjs"
+import { kitFetchResponse, kitResponse } from "./fixtures/grounding.mjs"
 import { spawnSync } from "node:child_process"
 import test from "node:test"
 import { buildModel, classify, extractChains, recordedEvidence, renderCard } from "../lib/card.mjs"
-import { livePr } from "../lib/commands.mjs"
+import { livePr, verify } from "../lib/commands.mjs"
 import { publicProfile } from "../lib/gh.mjs"
 import { detectEcosystem, GARNET_ACTION_PIN, planReplay } from "../lib/replay-pr.mjs"
 import { evaluateExhibit, findResidue, publicProfileIdentity, sensorCoverage, verifyExhibit } from "../lib/verify.mjs"
@@ -227,6 +227,8 @@ function fetchExhibit(run, body = record(), logs = ["Garnet Run Profile report: 
       return { ok: true, status: 200, json: async () => ({ profile: { run } }) }
     }
     if (url.startsWith("https://app.garnet.ai/public/")) return { status: 200 }
+    const kit = kitFetchResponse(url)
+    if (kit !== null) return kit
     if (url.includes("/pulls/1")) return { ok: true, json: async () => ({ head: { sha: HEAD }, base: { sha: PREVIOUS }, state: "open", body: "", labels: [] }) }
     if (url.includes("/comments?")) return { ok: true, json: async () => [{ user: { login: "garnet-runtime-review[bot]" }, body }] }
     if (url.includes("/check-runs?")) return { ok: true, json: async () => ({ check_runs: [{ name: "Garnet", status: "completed", conclusion: "success" }] }) }
@@ -244,31 +246,30 @@ function fetchExhibit(run, body = record(), logs = ["Garnet Run Profile report: 
 
 test("live verification rejects HTTP 200 with merge-ref or missing identity", async () => {
   const url = "https://github.com/garnet-labs/example/pull/1"
-  const good = await verifyExhibit(url, { fetchImpl: fetchExhibit(RUN), exec: (_cmd, args) => kitResponse(args) })
+  const good = await verifyExhibit(url, { fetchImpl: fetchExhibit(RUN) })
   assert.equal(good.status, "PASS")
   for (const run of [{ ...RUN, commit_sha: PREVIOUS, ref: "refs/pull/1/merge" }, undefined]) {
-    const result = await verifyExhibit(url, { fetchImpl: fetchExhibit(run), exec: (_cmd, args) => kitResponse(args) })
+    const result = await verifyExhibit(url, { fetchImpl: fetchExhibit(run) })
     assert.equal(result.status, "FAIL")
     assert.equal(result.legs.find((entry) => entry.name === "public permalink").ok, true)
     assert.equal(result.legs.find((entry) => entry.name === "public profile identity").ok, false)
   }
-  const missing = await verifyExhibit(url, { fetchImpl: fetchExhibit(RUN, record("complete", "https://app.garnet.ai")), exec: (_cmd, args) => kitResponse(args) })
+  const missing = await verifyExhibit(url, { fetchImpl: fetchExhibit(RUN, record("complete", "https://app.garnet.ai")) })
   assert.equal(missing.status, "FAIL")
   assert.ok(missing.reasons.some((reason) => reason.includes("no exact public")))
 })
 
 test("live merge-ref identity requires exactly two readable parents with expected head second", async () => {
   const merge = { ...RUN, ref: "refs/pull/1/merge", commit_sha: PREVIOUS, head_sha: HEAD }
+  const fetchFixture = fetchExhibit(merge)
   for (const parents of [[PREVIOUS, HEAD], [HEAD], [HEAD, PREVIOUS], [PREVIOUS], [], null, "malformed"]) {
     const result = await verifyExhibit("https://github.com/garnet-labs/example/pull/1", {
-      fetchImpl: fetchExhibit(merge),
-      exec: (command, args) => {
-        if (args[0] === "api" && args[1] === `repos/${RUN.repository}/commits/${PREVIOUS}`) {
-          assert.equal(command, "gh")
-          if (parents === null) throw new Error("lookup unavailable")
-          return JSON.stringify({ parents: Array.isArray(parents) ? parents.map((sha) => ({ sha })) : parents })
+      fetchImpl: (url, options) => {
+        if (url === `https://api.github.com/repos/${RUN.repository}/commits/${PREVIOUS}`) {
+          if (parents === null) return { ok: false, status: 404 }
+          return { ok: true, json: async () => ({ parents: Array.isArray(parents) ? parents.map((sha) => ({ sha })) : parents }) }
         }
-        return kitResponse(args)
+        return fetchFixture(url, options)
       },
     })
     const identity = result.legs.find((entry) => entry.name === "public profile identity")
@@ -279,13 +280,49 @@ test("live merge-ref identity requires exactly two readable parents with expecte
   }
 })
 
+test("verify uses only fetch with GH_TOKEN and only gh auth token without it", async (t) => {
+  const token = "fixture-token"
+  const url = "https://github.com/garnet-labs/example/pull/1"
+  const merge = { ...RUN, ref: "refs/pull/1/merge", commit_sha: PREVIOUS, head_sha: HEAD }
+  const fetchFixture = fetchExhibit(merge)
+  const original = { GH_TOKEN: process.env.GH_TOKEN, GITHUB_TOKEN: process.env.GITHUB_TOKEN }
+  t.after(() => {
+    for (const [name, value] of Object.entries(original)) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  })
+  delete process.env.GITHUB_TOKEN
+  for (const fromEnv of [true, false]) {
+    if (fromEnv) process.env.GH_TOKEN = token
+    else delete process.env.GH_TOKEN
+    const calls = []
+    const result = await verify([url], {
+      log: () => {},
+      exec: (command, args) => {
+        calls.push([command, ...args])
+        return `${token}\n`
+      },
+      fetchImpl: (url, options) => {
+        if (url.startsWith("https://api.github.com/")) assert.equal(options.headers.authorization, `Bearer ${token}`)
+        else assert.equal(options.headers, undefined)
+        if (url.endsWith(`/commits/${PREVIOUS}`)) {
+          return { ok: true, json: async () => ({ parents: [{ sha: PREVIOUS }, { sha: HEAD }] }) }
+        }
+        return fetchFixture(url, options)
+      },
+    })
+    assert.equal(result.status, "PASS", result.reasons.join("; "))
+    assert.deepEqual(calls, fromEnv ? [] : [["gh", "auth", "token"]])
+  }
+})
+
 test("sensor coverage distinguishes log authentication failures from other read failures", async () => {
   for (const status of [401, 403, 500]) {
     const fetchFixture = fetchExhibit(RUN)
     const result = await verifyExhibit("https://github.com/garnet-labs/example/pull/1", {
       fetchImpl: (url, options) => url.endsWith("/logs")
         ? Promise.resolve({ ok: false, status }) : fetchFixture(url, options),
-      exec: (_cmd, args) => kitResponse(args),
     })
     const coverage = result.legs.find((entry) => entry.name === "sensor coverage")
     assert.equal(result.status, "FAIL")
@@ -325,7 +362,7 @@ test("explicit best-effort capture passes with its label, but incomplete or non-
     [record().replace('"changed":0', '"incomplete":1,"changed":0'), false],
   ]) {
     const result = await verifyExhibit("https://github.com/garnet-labs/example/pull/1", {
-      fetchImpl: fetchExhibit(RUN, body), exec: (_cmd, args) => kitResponse(args),
+      fetchImpl: fetchExhibit(RUN, body),
     })
     assert.equal(result.status, passes ? "PASS" : "FAIL", result.reasons.join("; "))
     if (passes) assert.match(result.legs.find((entry) => entry.name === "capture completeness").detail, /best-effort capture/)
@@ -340,7 +377,7 @@ test("partial and absent captures remain undeterminable while retaining recorded
     assert.match(card, /Capture is incomplete/)
     assert.equal((card.match(/○ registry/g) ?? []).length, 9)
     assert.match(card, new RegExp(PREVIOUS))
-    const verified = await verifyExhibit("https://github.com/garnet-labs/example/pull/1", { fetchImpl: fetchExhibit(RUN, body), exec: (_cmd, args) => kitResponse(args) })
+    const verified = await verifyExhibit("https://github.com/garnet-labs/example/pull/1", { fetchImpl: fetchExhibit(RUN, body) })
     assert.equal(verified.status, "FAIL")
     assert.equal(verified.legs.find((entry) => entry.name === "capture completeness").ok, false)
   }
@@ -426,7 +463,7 @@ test("injected replay preserves Dependabot policy at its selected base and check
 
 test("sensor coverage fails when any instrumented job's sensor did not start", async () => {
   const url = "https://github.com/garnet-labs/example/pull/1"
-  const partial = await verifyExhibit(url, { fetchImpl: fetchExhibit(RUN, record(), ["Garnet Run Profile report: ok", START_FAILURE]), exec: (_cmd, args) => kitResponse(args) })
+  const partial = await verifyExhibit(url, { fetchImpl: fetchExhibit(RUN, record(), ["Garnet Run Profile report: ok", START_FAILURE]) })
   assert.equal(partial.status, "FAIL")
   const coverage = partial.legs.find((entry) => entry.name === "sensor coverage")
   assert.equal(coverage.ok, false)

@@ -11,3 +11,8 @@ export function kitResponse(args) {
   }
   return null
 }
+
+export function kitFetchResponse(url) {
+  const body = kitResponse(["api", new URL(url).pathname.slice(1)])
+  return body === null ? null : { ok: true, json: async () => JSON.parse(body) }
+}

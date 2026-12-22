@@ -2149,7 +2149,7 @@ test("verify: paginates comments and check runs before evaluating the recording 
     throw new Error(`unexpected fetch: ${url}`)
   }
 
-  const result = await verifyExhibit("https://github.com/o/r/pull/77", { fetchImpl, exec: () => { throw new Error("no kit") } })
+  const result = await verifyExhibit("https://github.com/o/r/pull/77", { fetchImpl })
   assert.equal(result.legs.find((entry) => entry.name === "check settled")?.ok, true)
   assert.ok(calls.some((url) => url.includes("/check-runs?per_page=100&page=2")))
 })
