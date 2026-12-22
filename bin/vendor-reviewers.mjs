@@ -9,7 +9,7 @@ const sha = process.argv[3]
 if (typeof source !== "string" || !/^[a-f0-9]{40}$/.test(sha ?? "")) throw new Error("usage: node bin/vendor-reviewers.mjs <source checkout> <full SHA>")
 const root = fileURLToPath(new URL("../live/templates/reviewers/", import.meta.url))
 const paths = [".coderabbit.yaml", ".pr_agent.toml", "greptile.json", "REVIEW.md"]
-const sources = Object.fromEntries(paths.map((path) => [path, `examples/reviewers/${path}`]))
+const sources = Object.fromEntries(paths.map((path) => [path, `examples/reviewers/fork-test/${path}`]))
 sources["SKILL.md"] = "skills/garnet-runtime-review/SKILL.md"
 mkdirSync(root, { recursive: true })
 const files = {}
