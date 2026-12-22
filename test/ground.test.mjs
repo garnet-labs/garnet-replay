@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync
 import { execFileSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { canonicalParagraph, ground, groundingAt, groundingInventory, instrumentedRepos, KIT_SOURCE, mergeReviewer, planGrounding, PREVIOUS_CANONICAL_PARAGRAPH, PREVIOUS_CANONICAL_PARAGRAPHS, requireGrounding, reviewerGrounded, reviewerKit } from "../lib/ground.mjs"
+import { canonicalParagraph, ground, groundingAt, groundingInventory, instrumentedRepos, KIT_SOURCE, mergeReviewer, planGrounding, PREVIOUS_CANONICAL_PARAGRAPH, PREVIOUS_CANONICAL_PARAGRAPHS, PREVIOUS_VENDOR_PARAGRAPH, requireGrounding, reviewerGrounded, reviewerKit } from "../lib/ground.mjs"
 import { carryReviewerGuidance, executePlan, GARNET_ACTION_PIN, planPureReplay, planReplay, planSetup } from "../lib/replay-pr.mjs"
 import { planPrepared } from "../lib/replay-prepared.mjs"
 import { livePr } from "../lib/commands.mjs"
@@ -14,11 +14,22 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "eed58a04084e8999fafc04a8f7cecd0d6cc2c6f8")
+  assert.equal(KIT_SOURCE.sha, "622f7a0a787001cf90470dc7416f3e64dd9f301b")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
   }
+})
+
+test("grounding upgrades the previous CodeRabbit kit without disabling MCP", () => {
+  const source = readFileSync(new URL("../live/templates/reviewers/.coderabbit.yaml", import.meta.url), "utf8")
+  assert.equal(reviewerGrounded(".coderabbit.yaml", source), false)
+  const kit = reviewerKit()
+  const previous = kit[".coderabbit.yaml"].replace(canonicalParagraph(), () => PREVIOUS_VENDOR_PARAGRAPH)
+  const plan = planGrounding({ ...kit, ".coderabbit.yaml": previous })
+  assert.equal(plan.conflict, false)
+  assert.equal(plan.files[".coderabbit.yaml"], kit[".coderabbit.yaml"])
+  assert.equal(reviewerGrounded(".coderabbit.yaml", plan.files[".coderabbit.yaml"]), true)
 })
 
 test("grounding plans missing, identical, custom files and legacy Greptile without overwrites", () => {
