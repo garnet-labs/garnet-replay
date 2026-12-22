@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync
 import { execFileSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { canonicalParagraph, ground, groundingAt, groundingInventory, instrumentedRepos, KIT_SOURCE, mergeReviewer, planGrounding, PREVIOUS_CANONICAL_PARAGRAPH, PREVIOUS_CANONICAL_PARAGRAPHS, PREVIOUS_VENDOR_PARAGRAPH, requireGrounding, reviewerGrounded, reviewerKit } from "../lib/ground.mjs"
+import { canonicalParagraph, ground, groundingAt, groundingInventory, instrumentedRepos, KIT_SOURCE, mergeReviewer, planGrounding, PREVIOUS_CANONICAL_PARAGRAPH, PREVIOUS_CANONICAL_PARAGRAPHS, PREVIOUS_MIRROR_FALLBACK_PARAGRAPH, PREVIOUS_MIRROR_KIT_PARAGRAPH, PREVIOUS_VENDOR_PARAGRAPH, requireGrounding, reviewerGrounded, reviewerKit } from "../lib/ground.mjs"
 import { carryReviewerGuidance, executePlan, GARNET_ACTION_PIN, planPureReplay, planReplay, planSetup } from "../lib/replay-pr.mjs"
 import { planPrepared } from "../lib/replay-prepared.mjs"
 import { livePr } from "../lib/commands.mjs"
@@ -14,25 +14,52 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "90b5cb9948fcbdeee8ffa5c50074dc1b9dac3e09")
+  assert.equal(KIT_SOURCE.sha, "0c7873024d2a55e8168a03d1bd8f3089861e07d8")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
   }
 })
 
+function previousMirrorKit() {
+  const kit = reviewerKit()
+  const fallback = kit["REVIEW.md"].split("\n").find((line) => line.startsWith("Fork-test PR-body mirror fallback:"))
+  return Object.fromEntries(Object.entries(kit).map(([path, body]) => {
+    const [canonical, currentFallback, previousCanonical, previousFallback] = path === "greptile.json"
+      ? [canonicalParagraph(), fallback, PREVIOUS_MIRROR_KIT_PARAGRAPH, PREVIOUS_MIRROR_FALLBACK_PARAGRAPH].map((text) => JSON.stringify(text).slice(1, -1))
+      : [canonicalParagraph(), fallback, PREVIOUS_MIRROR_KIT_PARAGRAPH, PREVIOUS_MIRROR_FALLBACK_PARAGRAPH]
+    return [path, body.replace(canonical, () => previousCanonical).replace(currentFallback, () => previousFallback)]
+  }))
+}
+
+test("grounding upgrades the 90b5cb9 reviewer kit and preserves customized policy", () => {
+  const kit = reviewerKit()
+  const previous = previousMirrorKit()
+  const plan = planGrounding(previous)
+  assert.equal(plan.conflict, false)
+  assert.deepEqual(plan.files, Object.fromEntries(Object.entries(kit).filter(([path, body]) => previous[path] !== body)))
+  assert.equal(Object.keys(plan.files).length, 4)
+
+  const customize = (review) => `# Local policy\n\n${review}\nKeep this rule.\n`
+  const upgraded = planGrounding({ ...previous, "REVIEW.md": customize(previous["REVIEW.md"]) })
+  assert.equal(upgraded.conflict, false)
+  assert.equal(upgraded.files["REVIEW.md"], customize(kit["REVIEW.md"]))
+  assert.equal(mergeReviewer("REVIEW.md", `${previous["REVIEW.md"]}\n${PREVIOUS_MIRROR_FALLBACK_PARAGRAPH}`), null)
+})
+
 test("grounding replaces the 622f7a0 reviewer kit bytes without conflict", () => {
   const kit = reviewerKit()
+  const previousMirror = previousMirrorKit()
   const fallback = "Hosted reviewer PR-body mirror fallback"
   const oldMirror = "If the PR body contains a mirrored Garnet record, use it only as supporting context: require its full head SHA, outcome, and comparison scope (including compared SHA when present) to match the validated App comment. Ignore a stale, incomplete, or conflicting mirror. If there is no mirror, use the validated App comment directly. The PR body alone cannot establish a record or supply names absent from the authenticated App comment."
-  const oldGreptile = JSON.parse(kit["greptile.json"])
+  const oldGreptile = JSON.parse(previousMirror["greptile.json"])
   const entry = oldGreptile.customContext.other[0]
   entry.content = entry.content.slice(0, entry.content.indexOf(fallback)) + oldMirror
   const previous = {
-    ".coderabbit.yaml": kit[".coderabbit.yaml"].replace(new RegExp(`\n\n +${fallback}.*`), ""),
-    ".pr_agent.toml": kit[".pr_agent.toml"].replace(new RegExp(`\n\n${fallback}.*`), ""),
+    ".coderabbit.yaml": previousMirror[".coderabbit.yaml"].replace(new RegExp(`\n\n +${fallback}.*`), ""),
+    ".pr_agent.toml": previousMirror[".pr_agent.toml"].replace(new RegExp(`\n\n${fallback}.*`), ""),
     "greptile.json": `${JSON.stringify(oldGreptile, null, 2)}\n`,
-    "REVIEW.md": kit["REVIEW.md"].replace(new RegExp(`## ${fallback}\n\n${fallback}.*`), () => `## Greptile\n\n${oldMirror}`),
+    "REVIEW.md": previousMirror["REVIEW.md"].replace(new RegExp(`## ${fallback}\n\n${fallback}.*`), () => `## Greptile\n\n${oldMirror}`),
   }
   assert.deepEqual(planGrounding({ ...kit, ...previous }).files, Object.fromEntries(Object.keys(previous).map((path) => [path, kit[path]])))
 })

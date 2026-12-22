@@ -114,7 +114,8 @@ the finalized record's outcome, workload counts, scope, and all quoted names
 and addresses. Declare the raw scope on `Garnet scope: <scope>` (use `none`
 only for explicit null). Review outputs are bucketed as grounded, ungrounded,
 no-run, skipped, record-unavailable, or hand-prompted; only grounded counts.
-Hosted reviewers using the description can append ` · mirrored PR-body copy`
+Hosted reviewers using the fork-test PR-body fallback can append
+` · mirrored PR-body copy (unverified by this reviewer; verify against the garnet-runtime-review[bot] comment)`
 to the evidence line; the scorer still compares their claims to the App record.
 For Devin Review, include the observed `startedAt` and `source: "check-gated"`
 in the normalized findings JSON only when native rule provenance is verified,
