@@ -74,7 +74,7 @@ fork onboarding enables CodeRabbit MCP usage without provisioning the account co
 Private repositories use comment markers and inline guidance, not hosted MCP.
 
 The source is `garnet-labs/garnet-runtime-review-mcp` at
-`90b5cb9948fcbdeee8ffa5c50074dc1b9dac3e09`. The four files under
+`0c7873024d2a55e8168a03d1bd8f3089861e07d8`. The four files under
 `examples/reviewers/` plus `skills/garnet-runtime-review/SKILL.md` are vendored
 byte-for-byte in `live/templates/reviewers/`; `source.json` records source paths
 and SHA-256 hashes checked by the offline suite. Re-vendor intentionally:

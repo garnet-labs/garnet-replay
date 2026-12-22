@@ -2421,12 +2421,20 @@ test("strict cohort counts only fresh, automated, accurate grounding and keeps m
   const coderabbit = { reviewer: "CodeRabbit", onHead: true, at, text: accurate }
   const input = { headSha: HEAD40, checkAt, record, comments: dispatches, outputs: [coderabbit] }
   const labeled = accurate.replace("removed 0", "removed 0 · mirrored PR-body copy")
+  const qualified = labeled.replace("mirrored PR-body copy", "mirrored PR-body copy (unverified by this reviewer; verify against the garnet-runtime-review[bot] comment)")
   const native = { ...dispatches[0], body: `<!-- garnet:rereview-sent ${HEAD40} coderabbit -->\nCodeRabbit: ready for review` }
   const scoreNative = (text) => scoreReviewerGrounding({ ...input, comments: [native], outputs: [{ ...coderabbit, text }] }).CodeRabbit
   assert.equal(scoreNative(labeled), "grounded")
   for (const text of [labeled.replace(HEAD40, OTHER40), labeled.replace("outcome changed", "outcome unchanged"),
     labeled.replace("pr-base", "previous-push"), labeled.replace("cache.example.org", "invented.example.org"),
     labeled.replace("MainThread", "InventedThread")]) assert.equal(scoreNative(text), "ungrounded")
+  assert.equal(scoreNative(qualified), "grounded")
+  for (const text of [qualified.replace(HEAD40, OTHER40), qualified.replace("outcome changed", "outcome unchanged"),
+    qualified.replace("pr-base", "previous-push"), qualified.replace("Garnet scope: pr-base\n", ""),
+    qualified.replace("added 1", "added 2"), qualified.replace("cache.example.org", "invented.example.org"),
+    qualified.replace("MainThread", "InventedThread"), qualified.replace("unverified by", "verified by")]) {
+    assert.equal(scoreNative(text), "ungrounded")
+  }
   const inline = `<!-- devin-review-comment {"file_path":"src/index.js","kind":"reviewer"} -->\n${accurate}`
   const scoreInline = (text) => scoreReviewerGrounding({ ...input, outputs: [{ ...coderabbit, reviewer: "Devin Review", source: "check-gated", text }] })["Devin Review"]
   assert.equal(scoreInline(inline), "grounded")
