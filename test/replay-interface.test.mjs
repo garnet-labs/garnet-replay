@@ -17,9 +17,9 @@ const fixture = JSON.parse(await readFile(new URL("../public/replays/github/garn
 const schema = JSON.parse(await readFile(new URL("../schema/execution-diff.schema.json", import.meta.url), "utf8"))
 const target = JSON.parse(await readFile(new URL("../targets/uv.json", import.meta.url), "utf8"))
 
-test("hosted workflow defaults to ready for review while forwarding explicit draft selection", async () => {
+test("hosted workflow defaults to draft while forwarding explicit draft selection", async () => {
   const workflow = await readFile(new URL("../.github/workflows/replay.yml", import.meta.url), "utf8")
-  assert.match(workflow, /^      draft:\n        description: [^\n]+\n        type: boolean\n        default: false$/m)
+  assert.match(workflow, /^      draft:\n        description: [^\n]+\n        type: boolean\n        default: true$/m)
   assert.match(workflow, /REPLAY_DRAFT: \$\{\{ inputs\.draft \}\}/)
 })
 

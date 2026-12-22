@@ -1015,10 +1015,11 @@ function memoryIo(files = {}) {
 test("replay --pr: commit 1 is pushed alone, recorded, then commit 2 follows; an existing PR is reused", async () => {
   const plan = replayPlan()
   const { exec, calls } = fakeExec(replayResponses)
-  const { io } = memoryIo()
+  const { io, store } = memoryIo()
   const captured = await executePlan(plan, { exec, io, log: () => {}, wait: noWait })
   assert.equal(captured.forkPr, 77)
   assert.equal(captured.firstSha, SHA_C)
+  assert.match(store[plan.bodyFile], new RegExp(`<!-- garnet:ready-after-record ${SHA_C} -->`))
   assert.equal(captured.forkHeadSha, SHA_B)
   assert.equal(captured.commitCount, 2)
   assert.equal(captured.reconciled, false)
@@ -2169,6 +2170,8 @@ test("stage 2: mirror + merge-safety ride the default branch, never run fork cod
   assert.doesNotMatch(mirror, /garnet\/evidence|garnet-evidence-gate|checks: write/)
   assert.match(plan.files[".github/scripts/garnet-rereview.mjs"], /check-runs/)
   assert.match(mirror, /check_run:\n\s+types: \[completed\]/)
+  assert.match(mirror, /pull_request_target:\n\s+types: \[[^\]]*edited\]/)
+  assert.match(mirror, /github\.event\.changes\.body != null && github\.event\.sender\.login != 'github-actions\[bot\]'/)
   assert.doesNotMatch(plan.body, /garnet\/evidence/)
   assert.match(mirror, /issue_comment:\n\s+types: \[created, edited\]/)
   assert.doesNotMatch(mirror, /--slurp/)
@@ -2326,6 +2329,83 @@ function recordComment(body, login = "garnet-runtime-review[bot]") {
 }
 const FINAL_RECORD = `<!-- garnet-runtime-review -->\n<!-- garnet-control-plane-pr-comment:v1:app.garnet.ai -->\n<!-- garnet:commit ${HEAD40} -->\n<!-- garnet:summary {"status":"finalized","commit":"${HEAD40}","chains":2} -->\nRuntime Review`
 
+test("mirror repairs body edits before promoting an eligible draft, and does not repeat either write", () => {
+  const script = `
+    import assert from "node:assert/strict";
+    const { main, renderEvidenceSection } = await import(${JSON.stringify(new URL("../live/templates/stage2/garnet-evidence-mirror.mjs", import.meta.url).href)});
+    const head = ${JSON.stringify(HEAD40)};
+    const record = ${JSON.stringify(recordComment(FINAL_RECORD))};
+    const mirror = renderEvidenceSection(record, head, Infinity);
+    const description = "Keep this text.\\n<!-- garnet:ready-after-record -->\\n";
+    const canonical = description + mirror + "\\nKeep this too.";
+    let pr;
+    let comments;
+    let check;
+    let writes;
+    globalThis.fetch = async (url, init = {}) => {
+      const path = new URL(url).pathname;
+      const method = init.method ?? "GET";
+      const data = init.body === undefined ? null : JSON.parse(init.body);
+      let response;
+      if (path === "/repos/o/r/pulls/1" && method === "GET") response = pr;
+      else if (path === "/repos/o/r/pulls/1" && method === "PATCH") {
+        writes.push("mirror");
+        pr.body = data.body;
+        response = pr;
+      } else if (path.endsWith("/check-runs")) response = { check_runs: [check] };
+      else if (path.endsWith("/comments") && method === "GET") response = comments;
+      else if (path === "/graphql" && method === "POST") {
+        assert.equal(pr.body, canonical);
+        assert.equal(data.variables.id, "node");
+        writes.push("ready");
+        pr.draft = false;
+        response = { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false, headRefOid: head } } } };
+      } else if (path.endsWith("/comments") && method === "POST") {
+        assert.equal(data.body, "<!-- garnet:rereview-sent " + head + " coderabbit -->\\nCodeRabbit: ready for review");
+        writes.push("receipt");
+        response = {};
+      } else throw new Error(method + " " + path);
+      return { ok: true, json: async () => structuredClone(response) };
+    };
+    const reset = () => {
+      pr = { node_id: "node", body: canonical, state: "open", draft: true, head: { sha: head, repo: { full_name: "o/r" } } };
+      comments = [record];
+      check = { name: "Garnet record ready", head_sha: head, app: { id: 1249875 }, status: "completed", conclusion: "success" };
+      writes = [];
+    };
+    reset();
+    pr.body = canonical.replace("Runtime Review", "Changed copy");
+    await main();
+    assert.equal(pr.body, canonical);
+    assert.deepEqual(writes, ["mirror", "ready", "receipt"]);
+    await main();
+    assert.deepEqual(writes, ["mirror", "ready", "receipt"]);
+    for (const mutate of [
+      () => { check.conclusion = "failure"; },
+      () => { check.head_sha = "b".repeat(40); },
+      () => { check.app.id = 1; },
+      () => { pr.body = canonical.replace("after-record -->", "after-record " + head + " -->"); },
+      () => { pr.body = canonical.replace("<!-- garnet:ready-after-record -->\\n", ""); },
+      () => { pr.body = canonical.replace("<!-- garnet:evidence:end -->", ""); },
+      () => { pr.head.repo.full_name = "outside/r"; },
+    ]) {
+      reset();
+      mutate();
+      await main();
+      assert.deepEqual(writes, []);
+    }
+    reset();
+    comments = [];
+    await main();
+    assert.deepEqual(writes, ["mirror"]);
+  `
+  execFileSync(process.execPath, ["--input-type=module", "--eval", script], {
+    env: { ...process.env, GITHUB_TOKEN: "test-token", GITHUB_REPOSITORY: "o/r", PR_NUMBER: "1", HEAD_SHA: HEAD40,
+      GITHUB_GRAPHQL_URL: "https://api.github.com/graphql", GARNET_REVIEWERS: "coderabbit,greptile" },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+})
+
 test("strict cohort counts only fresh, automated, accurate grounding and keeps missing outcomes distinct", () => {
   const checkAt = "2026-11-10T17:00:00Z"
   const created_at = "2026-11-10T17:00:03Z"
@@ -2340,6 +2420,17 @@ test("strict cohort counts only fresh, automated, accurate grounding and keeps m
   const accurate = `Garnet evidence: head ${HEAD40} · outcome changed · workload changed 1/added 1/removed 0\nGarnet scope: pr-base\n\`MainThread\` reached \`cache.example.org\` in \`Runtime / Install\`.`
   const coderabbit = { reviewer: "CodeRabbit", onHead: true, at, text: accurate }
   const input = { headSha: HEAD40, checkAt, record, comments: dispatches, outputs: [coderabbit] }
+  const labeled = accurate.replace("removed 0", "removed 0 · mirrored PR-body copy")
+  const native = { ...dispatches[0], body: `<!-- garnet:rereview-sent ${HEAD40} coderabbit -->\nCodeRabbit: ready for review` }
+  const scoreNative = (text) => scoreReviewerGrounding({ ...input, comments: [native], outputs: [{ ...coderabbit, text }] }).CodeRabbit
+  assert.equal(scoreNative(labeled), "grounded")
+  for (const text of [labeled.replace(HEAD40, OTHER40), labeled.replace("outcome changed", "outcome unchanged"),
+    labeled.replace("pr-base", "previous-push"), labeled.replace("cache.example.org", "invented.example.org"),
+    labeled.replace("MainThread", "InventedThread")]) assert.equal(scoreNative(text), "ungrounded")
+  const inline = `<!-- devin-review-comment {"file_path":"src/index.js","kind":"reviewer"} -->\n${accurate}`
+  const scoreInline = (text) => scoreReviewerGrounding({ ...input, outputs: [{ ...coderabbit, reviewer: "Devin Review", source: "check-gated", text }] })["Devin Review"]
+  assert.equal(scoreInline(inline), "grounded")
+  assert.equal(scoreInline(inline.replace("MainThread", "InventedThread")), "ungrounded")
   assert.deepEqual(scoreReviewerGrounding({ ...input, outputs: [
     coderabbit, { reviewer: "Greptile", onHead: true, at, text: "Review skipped" },
     { reviewer: "PR-Agent", onHead: true, at, text: `Garnet evidence: head ${HEAD40} · record unavailable` },
