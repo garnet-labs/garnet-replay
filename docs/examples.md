@@ -1064,6 +1064,19 @@ pnpm · pull request 66 · head ae2920f · delivered yes · visible yes · rerev
 | 57 | — | no | — | — | skipped: no record comment |
 | … | | | | | |
 
+The strict cohort table is separate from those historical diagnostic counts.
+For an offline example with one checked PR and no post-record reviewer output,
+the report prints:
+
+#### Strict cohort grounding
+
+| reviewer | grounded | ungrounded | no-run | skipped | record-unavailable | hand-prompted |
+|---|---|---|---|---|---|---|
+| Devin Review | 0 | 0 | 1 | 0 | 0 | 0 |
+| CodeRabbit | 0 | 0 | 1 | 0 | 0 | 0 |
+| Greptile | 0 | 0 | 1 | 0 | 0 | 0 |
+| PR-Agent | 0 | 0 | 1 | 0 | 0 | 0 |
+
 ## The evidence mirror block written into a pull request description
 
 Rendered by `.github/scripts/garnet-evidence-mirror.mjs` (stage2 template, 2026-09-22) for a finalized four-job record. The preamble names the head by its short SHA so it wraps at phone width; the full SHA binding is the `garnet:commit` marker inside the copied comment. The register in parentheses (jobs, recorded time) is what `replay consume` compares against the live comment to call a copy stale. Placeholders in the citation line are code-formatted so GitHub Markdown does not drop them as unknown HTML tags.

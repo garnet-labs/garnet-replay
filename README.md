@@ -138,7 +138,7 @@ the question needs an exact-head before/after pair. The pnpm result:
 
 Latest state and the exact operator commands: [docs/state-2026-11-20.md](docs/state-2026-11-20.md).
 Use the hosted `replay` workflow (GitHub-hosted runner) for third-party forks; the local `--work` paths are for Garnet-authored repositories only.
-Hosted replays open new fork pull requests as drafts by default. To open one ready for review, set `draft=false` on both `prepare` and `start`. This does not change the draft state of an existing pull request.
+Hosted replays open new fork pull requests ready for review by default. To open a draft, set `draft=true` on both `prepare` and `start`. This does not change the draft state of an existing pull request.
 
 - Harness: all seven ladder commands, the `verify` share gate, identity and
   duplicate-admission guards, and the offline suite (`npm test`) are in place.
@@ -353,16 +353,15 @@ as unsupported and the run stops before writing. See [docs/stage1.md](docs/stage
 
 ## Stage 2: the target's own workflow
 
-`replay stage2 <slug>` opens one pull request on the fork with an evidence mirror
-(`workflow_run`, resident on the default branch, never runs pull request code),
-the `garnet/merge-safety` gate driven by `replay decide`,
-`REVIEW.md` grounding instructions for reviewers and review agents, thin per-tool
-adapter files, and a re-review step that asks the configured review tools
-(`--reviewers`, default `devin,coderabbit,greptile`) to look again once per head,
-only after the App record for that exact head is finalized. Re-review does not
-poll a check. Actions no longer publishes `garnet/evidence`; do not require that
-absent check. The mirror listens to every recording workflow that can run on a
-dependency change
+`replay setup <slug>` installs recording, reviewer guidance, and the default-branch
+PR-body mirror in one ready pull request. After `Garnet record ready` succeeds
+and the full finalized record is in the body, the mirror posts one command per
+head for CodeRabbit and Greptile, or Qodo when configured. Devin Review uses
+its native check-gated rule instead. The mirror never runs pull request code.
+
+`replay stage2 <slug>` also proposes the optional `garnet/merge-safety` gate
+driven by `replay decide` and additional reviewer adapters. The mirror listens
+to every recording workflow that can run on a dependency change
 (`--record-workflow <path>` narrows to one); existing mirror files stop the plan
 without `--replace-mirror`, and a fork workflow that already listens to
 the same recorder stops it outright.
@@ -376,6 +375,11 @@ An unavailable line, profile link alone, earlier review, or configured app
 without observed output does not count. Weaker signals still appear in the ledger
 and `out/<slug>/pr-<N>-consume.json`. Historical counts without check timing
 must be rechecked before advancing the ladder.
+
+The strict cohort table is separate from diagnostic receipts. It counts only
+fresh, automated citations with the exact head, outcome, comparison scope,
+workload counts, and quoted names and addresses. No-run, skipped,
+record-unavailable, and hand-prompted outcomes remain separate.
 
 On Devin-authored PRs, GitHub may have no Devin Review output. Get the per-run
 head and acceptance (or start) time from the Devin Review API, and the text from

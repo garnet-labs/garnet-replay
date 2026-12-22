@@ -15,7 +15,7 @@ import { allowBuildScripts, buildScriptList, bumpManifest, lockedVersions, planA
 import { buildModel, classify, extractChains, renderCard } from "../lib/card.mjs"
 import { assertAggregatesMatchRows, renderCohort, tally } from "../lib/cohort.mjs"
 import { nextCommand, nextStage, renderTargetText, stageRows } from "../lib/status.mjs"
-import { RECEIPT_TIERS, consumePr, describeFunnel, describeSignals, evaluateConsumption, mirrorStaleness, recordDestinations, renderConsumeReport, renderHarvestReport, tallyReceipts } from "../lib/consume.mjs"
+import { RECEIPT_TIERS, consumePr, describeFunnel, describeSignals, evaluateConsumption, mirrorStaleness, recordDestinations, renderConsumeReport, renderHarvestReport, scoreReviewerGrounding, tallyReceipts } from "../lib/consume.mjs"
 import { evaluateExhibit, findResidue, verifyExhibit, verifyExitCode } from "../lib/verify.mjs"
 import { reviewerKit } from "../lib/ground.mjs"
 import { DEFAULT_REVIEWERS, REVIEWERS, REVIEWER_ADAPTERS, competingListeners, parseReviewers, planStage2, recorderNames, renderStage2Plan } from "../lib/stage2.mjs"
@@ -2167,7 +2167,8 @@ test("stage 2: mirror + merge-safety ride the default branch, never run fork cod
   assert.match(mirror, /Garnet Runtime Visibility/)
   assert.doesNotMatch(mirror, /actions\/checkout@[^\n]*\n[^\n]*head\.sha|ref:\s*\$\{\{\s*github\.event\.workflow_run\.head_sha/)
   assert.doesNotMatch(mirror, /garnet\/evidence|garnet-evidence-gate|checks: write/)
-  assert.doesNotMatch(plan.files[".github/scripts/garnet-rereview.mjs"], /check-runs/)
+  assert.match(plan.files[".github/scripts/garnet-rereview.mjs"], /check-runs/)
+  assert.match(mirror, /check_run:\n\s+types: \[completed\]/)
   assert.doesNotMatch(plan.body, /garnet\/evidence/)
   assert.match(mirror, /issue_comment:\n\s+types: \[created, edited\]/)
   assert.doesNotMatch(mirror, /--slurp/)
@@ -2200,11 +2201,12 @@ test("stage 2: the mirror re-requests the targeted reviewers once per head, afte
   for (const path of plan.adapters) assert.equal(plan.files[path], reviewerKit()[path])
   JSON.parse(plan.files["greptile.json"])
   assert.match(plan.body, /re-review|requests the configured reviewers/)
-  assert.match(plan.body, /repository secret named in the mirror workflow/)
+  assert.match(plan.body, /native custom-reviewer rule/)
   assert.doesNotMatch(plan.body.toLowerCase(), /devin/, "outbound text carries no reviewer vendor names (residue guard)")
   assert.match(renderStage2Plan(plan), /reviewers re-requested after the record binds: devin, coderabbit, greptile/)
   for (const step of plan.steps.filter((s) => s.kind === "write-remote")) assert.equal(step.target, FORK)
   const all = planStage2({ ...STAGE2_INPUT, reviewers: REVIEWERS })
+  assert.match(all.body, /repository secret named in the mirror workflow/)
   const every = [...new Set(REVIEWERS.flatMap((r) => Object.values(REVIEWER_ADAPTERS[r])))]
   assert.deepEqual(all.adapters, every)
   assert.ok(every.includes(".cursor/BUGBOT.md") && every.includes(".github/copilot-instructions.md") && every.includes(".pr_agent.toml"))
@@ -2320,11 +2322,48 @@ test("recorder inventory: names, workflow_run listeners and workflow-only path f
 const HEAD40 = "a".repeat(40)
 const OTHER40 = "b".repeat(40)
 function recordComment(body, login = "garnet-runtime-review[bot]") {
-  return { user: { login }, body }
+  return { user: { login, type: "Bot" }, performed_via_github_app: { id: 1249875 }, body }
 }
-const FINAL_RECORD = `<!-- garnet-runtime-review -->\n<!-- garnet:commit ${HEAD40} -->\n<!-- garnet:summary {"status":"finalized","chains":2} -->\nRuntime Review`
+const FINAL_RECORD = `<!-- garnet-runtime-review -->\n<!-- garnet-control-plane-pr-comment:v1:app.garnet.ai -->\n<!-- garnet:commit ${HEAD40} -->\n<!-- garnet:summary {"status":"finalized","commit":"${HEAD40}","chains":2} -->\nRuntime Review`
 
-function runRereview({ comments = [recordComment(FINAL_RECORD)], heads = [HEAD40, HEAD40], latestComments = comments, afterWaitComments = latestComments, failRequest = false, reviewers = "coderabbit", devinToken = "", failDevin = false } = {}) {
+test("strict cohort counts only fresh, automated, accurate grounding and keeps missing outcomes distinct", () => {
+  const checkAt = "2026-11-10T17:00:00Z"
+  const created_at = "2026-11-10T17:00:03Z"
+  const at = "2026-11-10T17:00:10Z"
+  const record = {
+    summary: { outcome: "changed", scope: "pr-base", changed: 1, added: 1, removed: 0, capture_quality: "best-effort" },
+    body: "<b>Runtime / Install</b>\n<code>MainThread</code> reached cache[.]example.org",
+  }
+  const dispatches = ["coderabbit", "greptile", "qodo"].map((name) => ({
+    user: { login: "github-actions[bot]" }, created_at, body: renderRequestComment([name], HEAD40, { track: true }),
+  }))
+  const accurate = `Garnet evidence: head ${HEAD40} · outcome changed · workload changed 1/added 1/removed 0\nGarnet scope: pr-base\n\`MainThread\` reached \`cache.example.org\` in \`Runtime / Install\`.`
+  const coderabbit = { reviewer: "CodeRabbit", onHead: true, at, text: accurate }
+  const input = { headSha: HEAD40, checkAt, record, comments: dispatches, outputs: [coderabbit] }
+  assert.deepEqual(scoreReviewerGrounding({ ...input, outputs: [
+    coderabbit, { reviewer: "Greptile", onHead: true, at, text: "Review skipped" },
+    { reviewer: "PR-Agent", onHead: true, at, text: `Garnet evidence: head ${HEAD40} · record unavailable` },
+  ] }), { "Devin Review": "no-run", CodeRabbit: "grounded", Greptile: "skipped", "PR-Agent": "record-unavailable" })
+  for (const text of [accurate.replace(HEAD40, OTHER40), accurate.replace("outcome changed", "outcome unchanged"),
+    accurate.replace("pr-base", "previous-push"), accurate.replace("Garnet scope: pr-base\n", ""),
+    accurate.replace("cache.example.org", "example.org"), accurate.replace("MainThread", "Thread"),
+    accurate + "\nA second address was extraneous.example.org."]) {
+    assert.equal(scoreReviewerGrounding({ ...input, outputs: [{ ...coderabbit, text }] }).CodeRabbit, "ungrounded")
+  }
+  for (const stale of [{ ...coderabbit, at: checkAt }, { ...coderabbit, at: created_at }, { ...coderabbit, onHead: false }]) {
+    assert.equal(scoreReviewerGrounding({ ...input, outputs: [stale] }).CodeRabbit, "no-run")
+  }
+  assert.equal(scoreReviewerGrounding({ ...input, comments: [...dispatches, {
+    user: { type: "User" }, created_at: "2026-11-10T17:00:04Z", body: "@coderabbitai review",
+  }] }).CodeRabbit, "hand-prompted")
+  for (const [source, expected] of [["check-gated", "grounded"], ["manual", "hand-prompted"], [undefined, "no-run"]]) {
+    assert.equal(scoreReviewerGrounding({ ...input, outputs: [{ ...coderabbit, reviewer: "Devin Review", source }] })["Devin Review"], expected)
+  }
+})
+
+function runRereview({ comments = [recordComment(FINAL_RECORD)], heads = [HEAD40, HEAD40], latestComments = comments, afterWaitComments = latestComments, failRequest = false, reviewers = "coderabbit", draft = false,
+  checks = [{ name: "Garnet record ready", head_sha: HEAD40, app: { id: 1249875 }, status: "completed", conclusion: "success" }],
+  body = comments[0] ? renderEvidenceSection(comments[0], HEAD40, 65536) : "" } = {}) {
   const script = `
     const comments = ${JSON.stringify(comments)};
     const latestComments = ${JSON.stringify(latestComments)};
@@ -2345,41 +2384,39 @@ function runRereview({ comments = [recordComment(FINAL_RECORD)], heads = [HEAD40
       const method = init.method ?? "GET";
       calls.push({ path, method, body: init.body === undefined ? null : JSON.parse(init.body) });
       if (path === "/repos/o/r/pulls/1" && method === "GET") {
-        return { ok: true, status: 200, json: async () => ({ head: { sha: heads[headRead++] ?? heads.at(-1) }, html_url: "https://github.com/o/r/pull/1" }) };
+        return { ok: true, status: 200, json: async () => ({ head: { sha: heads[headRead++] ?? heads.at(-1) }, html_url: "https://github.com/o/r/pull/1", state: "open", draft: ${draft}, body: ${JSON.stringify(body)} }) };
       }
       if (path === "/repos/o/r/issues/1/comments") {
         if (method === "GET") return { ok: true, status: 200, json: async () => calls.some((call) => call.method === "WAIT") ? afterWaitComments : commentRead++ === 0 ? comments : latestComments };
         if (method === "POST") return { ok: ${!failRequest}, status: ${failRequest ? 503 : 201}, json: async () => ({}), text: async () => "unavailable" };
       }
-      if (path === "/v3/enterprise/pr-reviews" && method === "POST") {
-        return { ok: ${!failDevin}, status: ${failDevin ? 503 : 201} };
+      if (path.endsWith("/check-runs") && method === "GET") {
+        return { ok: true, status: 200, json: async () => ({ check_runs: ${JSON.stringify(checks)} }) };
       }
       throw new Error("Unexpected request: " + method + " " + path);
     };
     const { main } = await import(${JSON.stringify(new URL("../live/templates/stage2/garnet-rereview.mjs", import.meta.url).href)});
-    try {
-      await main();
-    } catch (error) {
-      if (!${failDevin} || !(error instanceof AggregateError)) throw error;
-      calls.push({ method: "ERROR", message: error.errors[0].message });
-    }
+    await main();
     console.log(JSON.stringify(calls));
   `
   const output = execFileSync(process.execPath, ["--input-type=module", "--eval", script], {
     encoding: "utf8",
-    env: { ...process.env, GITHUB_TOKEN: "test-token", GITHUB_REPOSITORY: "o/r", PR_NUMBER: "1", HEAD_SHA: HEAD40, GARNET_REVIEWERS: reviewers, GITHUB_API_URL: "https://api.github.com", DEVIN_API_TOKEN: devinToken, DEVIN_API_URL: "https://api.devin.ai", DEVIN_ORG_ID: "" },
+    env: { ...process.env, GITHUB_TOKEN: "test-token", GITHUB_REPOSITORY: "o/r", PR_NUMBER: "1", HEAD_SHA: HEAD40, GARNET_REVIEWERS: reviewers, GITHUB_API_URL: "https://api.github.com", DEVIN_API_TOKEN: "unused-test-token" },
     stdio: ["ignore", "pipe", "pipe"],
   })
   return JSON.parse(output.trim().split("\n").at(-1))
 }
 
-test("re-review: a finalized exact-head record requests without a check run or check polling", () => {
+test("re-review: dispatch requires a successful current-head check, a current inline mirror, and a ready PR", () => {
   const calls = runRereview()
   const posted = calls.filter((call) => call.method === "POST")
   assert.equal(posted.length, 1)
   assert.match(posted[0].body.body, /@coderabbitai review/)
   assert.match(posted[0].body.body, new RegExp(rereviewMarker(HEAD40)))
-  assert.ok(!calls.some((call) => call.path.includes("check-runs")))
+  assert.equal(calls.filter((call) => call.path.includes("check-runs")).length, 1)
+  for (const options of [{ checks: [] }, { draft: true }, { body: "" }, { body: renderEvidenceSection(recordComment(FINAL_RECORD.replace("chains\":2", "chains\":1")), HEAD40, 65536) }]) {
+    assert.ok(!runRereview(options).some((call) => call.method === "POST"))
+  }
 })
 
 test("re-review: a finalized best-effort record still requests", () => {
@@ -2397,34 +2434,19 @@ test("re-review: a legacy summary without explicit finalized status requests not
   assert.ok(runRereview({ comments }).every((call) => call.method === "GET"))
 })
 
-test("re-review: a missing Devin token leaves a partial request retryable without repeating the mention", () => {
+test("re-review: provider commands run once per head and never dispatch Devin Review", () => {
   const record = recordComment(FINAL_RECORD)
   assert.ok(runRereview({ reviewers: "devin" }).every((call) => call.method === "GET"))
-  const reviewers = "devin,coderabbit"
+  const reviewers = "devin,coderabbit,greptile,qodo"
   const first = runRereview({ reviewers }).filter((call) => call.method === "POST")
-  assert.equal(first.length, 1)
-  const partial = first[0].body
-  assert.match(partial.body, /^@coderabbitai review$/m)
-  assert.equal(alreadyRequestedFor([partial], HEAD40), false)
-
-  const comments = [record, partial]
-  const retry = runRereview({ comments, reviewers, devinToken: "test-devin" }).filter((call) => call.method === "POST")
-  assert.deepEqual(retry.map((call) => call.path), ["/v3/enterprise/pr-reviews", "/repos/o/r/issues/1/comments"])
-  const complete = retry[1].body
-  assert.doesNotMatch(complete.body, /^@/m)
-  assert.equal(alreadyRequestedFor([complete], HEAD40), true)
-  assert.ok(runRereview({ comments: [...comments, complete], reviewers, devinToken: "test-devin" }).every((call) => call.method === "GET"))
+  assert.deepEqual(first.map((call) => call.body.body.split("\n")[0]), ["@coderabbitai review", "@greptileai", "/agentic_review"])
+  assert.ok(first.every((call) => call.path === "/repos/o/r/issues/1/comments"))
+  const sent = first.map((call) => ({ ...call.body, user: { login: "github-actions[bot]" } }))
+  const retry = runRereview({ comments: [record, sent[0]], reviewers }).filter((call) => call.method === "POST")
+  assert.deepEqual(retry.map((call) => call.body.body.split("\n")[0]), ["@greptileai", "/agentic_review"])
+  assert.ok(runRereview({ comments: [record, ...sent], reviewers }).every((call) => call.method === "GET"))
 })
 
-test("re-review: an API failure is surfaced without locking out that reviewer", () => {
-  const reviewers = "devin,coderabbit"
-  const calls = runRereview({ reviewers, devinToken: "test-devin", failDevin: true })
-  const partial = calls.find((call) => call.method === "POST" && call.path === "/repos/o/r/issues/1/comments").body
-  assert.match(calls.at(-1).message, /devin: POST .*503/)
-  assert.equal(alreadyRequestedFor([partial], HEAD40), false)
-  const retry = runRereview({ comments: [recordComment(FINAL_RECORD), partial], reviewers, devinToken: "test-devin" })
-  assert.ok(retry.some((call) => call.method === "POST" && call.path === "/v3/enterprise/pr-reviews"))
-})
 test("re-review: an absent record requests nothing", () => {
   assert.ok(runRereview({ comments: [] }).every((call) => call.method === "GET"))
 })
@@ -2442,7 +2464,7 @@ test("re-review: stale or untrusted records request nothing", () => {
 })
 
 test("re-review: an existing per-head lock prevents duplicate requests", () => {
-  const comments = [recordComment(FINAL_RECORD), { body: rereviewMarker(HEAD40) }]
+  const comments = [recordComment(FINAL_RECORD), { user: { login: "github-actions[bot]" }, body: `${rereviewMarker(HEAD40)}\n@coderabbitai review` }]
   assert.ok(runRereview({ comments }).every((call) => call.method === "GET"))
   assert.ok(runRereview({ latestComments: comments }).every((call) => call.method === "GET"))
 })
@@ -2470,7 +2492,7 @@ test("re-review: a record that becomes pending during the settle wait requests n
 
 test("re-review: a moved head or a lock posted during the settle wait requests nothing", () => {
   const comments = [{ ...recordComment(FINAL_RECORD), updated_at: "2026-11-10T16:59:50Z" }]
-  for (const options of [{ heads: [HEAD40, HEAD40, OTHER40] }, { afterWaitComments: [...comments, { body: rereviewMarker(HEAD40) }] }]) {
+  for (const options of [{ heads: [HEAD40, HEAD40, OTHER40] }, { afterWaitComments: [...comments, { user: { login: "github-actions[bot]" }, body: `${rereviewMarker(HEAD40)}\n@coderabbitai review` }] }]) {
     const calls = runRereview({ comments, ...options })
     assert.ok(calls.some((call) => call.method === "WAIT"))
     assert.ok(!calls.some((call) => call.method === "POST"))
@@ -2502,19 +2524,17 @@ test("re-review script: requests only for a finalized, trusted, exact-head recor
 })
 
 
-test("re-review script: one comment carries every mention and the per-head lock without API reviewer residue", () => {
+test("re-review script: plain reviewer commands carry markers, not a grounding prompt", () => {
   assert.deepEqual(parseWorkflowReviewers("devin, coderabbit,greptile,devin"), ["devin", "coderabbit", "greptile"])
   assert.deepEqual(parseWorkflowReviewers(""), [])
   assert.throws(() => parseWorkflowReviewers("sonar"), /unknown reviewer 'sonar'/)
-  for (const name of REVIEWERS) assert.ok(name in MENTIONS || API_REVIEWERS.includes(name), `${name} has a request path in the workflow script`)
-  const body = renderRequestComment(["devin", "coderabbit", "greptile"], HEAD40)
-  assert.ok(body.startsWith(rereviewMarker(HEAD40)))
+  for (const name of REVIEWERS.filter((reviewer) => reviewer !== "devin")) assert.ok(name in MENTIONS || API_REVIEWERS.includes(name), `${name} has a request path in the workflow script`)
+  const body = renderRequestComment(["coderabbit"], HEAD40)
+  assert.ok(body.includes(rereviewMarker(HEAD40)))
   assert.match(body, /^@coderabbitai review$/m)
-  assert.match(body, /^@greptileai review$/m)
+  assert.match(renderRequestComment(["greptile"], HEAD40), /^@greptileai$/m)
   assert.doesNotMatch(body, /Review requested through the API|devin|copilot/)
-  assert.match(body, /head `aaaaaaa`/)
-  assert.match(body, /Runtime evidence \(Garnet, head aaaaaaa\):/, "the comment carries the grounding ask inline")
-  assert.match(body, /garnet:evidence:begin/)
+  assert.doesNotMatch(body, /Runtime evidence|garnet:evidence:begin/)
   assert.doesNotMatch(body, /approve|LGTM|safe|clean/i, "the request never judges the pull request")
   assert.ok(API_REVIEWERS.includes("bugbot") && !("bugbot" in MENTIONS), "Bugbot ignores bot-posted `bugbot run`; it is requested through its API")
   assert.doesNotMatch(renderRequestComment(["bugbot", "coderabbit"], HEAD40), /bugbot run|cursor review/)
@@ -2566,10 +2586,10 @@ test("a label that starts the fork's recorder goes on when the pull request open
   assert.ok(reviewer.indexOf("push-change") < reviewer.indexOf("wait-head-record") && reviewer.indexOf("wait-head-record") === reviewer.indexOf("pr-label") - 1)
 })
 
-test("stage 2: no draft hold; reviews wait for the finalized App comment to settle", () => {
+test("stage 2: no draft hold; reviews require the App check and wait for its finalized comment to settle", () => {
   const plan = planStage2(STAGE2_INPUT)
   assert.equal(plan.files[".github/workflows/garnet-review-hold.yml"], undefined)
-  assert.doesNotMatch(plan.files[".github/scripts/garnet-rereview.mjs"], /check-runs/)
+  assert.match(plan.files[".github/scripts/garnet-rereview.mjs"], /check-runs/)
   const now = Date.parse("2026-11-10T17:00:00Z")
   assert.equal(settleWaitMs([{ updated_at: "2026-11-10T16:59:00Z" }], now), 0)
   assert.equal(settleWaitMs([{ updated_at: "2026-11-10T16:59:50Z" }], now), SETTLE_MS - 10_000, "the App edits its comment again seconds after finalizing")
