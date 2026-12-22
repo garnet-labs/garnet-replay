@@ -70,11 +70,11 @@ the kit. Replay changes touching these files are refused: merge reviewer policy
 separately. `--allow-ungrounded` is an exceptional bypass of admission and this
 automatic carry, not proof of head grounding.
 Configure the hosted MCP connection in each reviewer's service where required;
-the vendored CodeRabbit file enables MCP usage, not account-level provisioning.
+fork onboarding enables CodeRabbit MCP usage without provisioning the account connection.
 Private repositories use comment markers and inline guidance, not hosted MCP.
 
 The source is `garnet-labs/garnet-runtime-review-mcp` at
-`eed58a04084e8999fafc04a8f7cecd0d6cc2c6f8`. The four files under
+`622f7a0a787001cf90470dc7416f3e64dd9f301b`. The four files under
 `examples/reviewers/` plus `skills/garnet-runtime-review/SKILL.md` are vendored
 byte-for-byte in `live/templates/reviewers/`; `source.json` records source paths
 and SHA-256 hashes checked by the offline suite. Re-vendor intentionally:
@@ -84,10 +84,9 @@ node bin/vendor-reviewers.mjs /path/to/garnet-runtime-review-mcp <full-source-SH
 npm test
 ```
 
-At this pin all reviewer paragraphs match the source repository's `docs/reviewers.md` exactly, including
-“Recording runtime behavior” / “capture incomplete”. The kit preserves source bytes.
-Stage 2 reuses the kit for overlapping reviewer adapters and REVIEW.md; its
-optional evidence mirror and gate remain opt-in, not part of basic grounding.
+The shared reviewer paragraph matches the source repository's `examples/reviewers/README.md`.
+Fork onboarding preserves the vendored instructions and enables CodeRabbit MCP usage in the installed configuration.
+Stage 2 reuses the kit for overlapping reviewer adapters and REVIEW.md.
 
 ```sh
 git clone https://github.com/garnet-labs/garnet-replay && cd garnet-replay
