@@ -74,7 +74,7 @@ fork onboarding enables CodeRabbit MCP usage without provisioning the account co
 Private repositories use comment markers and inline guidance, not hosted MCP.
 
 The source is `garnet-labs/garnet-runtime-review-mcp` at
-`622f7a0a787001cf90470dc7416f3e64dd9f301b`. The four files under
+`90b5cb9948fcbdeee8ffa5c50074dc1b9dac3e09`. The four files under
 `examples/reviewers/` plus `skills/garnet-runtime-review/SKILL.md` are vendored
 byte-for-byte in `live/templates/reviewers/`; `source.json` records source paths
 and SHA-256 hashes checked by the offline suite. Re-vendor intentionally:
@@ -137,7 +137,11 @@ the question needs an exact-head before/after pair. The pnpm result:
 
 Latest state and the exact operator commands: [docs/state-2026-11-20.md](docs/state-2026-11-20.md).
 Use the hosted `replay` workflow (GitHub-hosted runner) for third-party forks; the local `--work` paths are for Garnet-authored repositories only.
-Hosted replays open new fork pull requests ready for review by default. To open a draft, set `draft=true` on both `prepare` and `start`. This does not change the draft state of an existing pull request.
+Hosted replays open new fork pull requests as drafts by default. With the
+[Stage 2 mirror](docs/stage2.md) installed, the draft becomes ready when the
+current change head passes `Garnet record ready` and its full record is mirrored.
+To open ready immediately, set `draft=false` on both `prepare` and `start`.
+This setting does not change the draft state of an existing pull request.
 
 - Harness: all seven ladder commands, the `verify` share gate, identity and
   duplicate-admission guards, and the offline suite (`npm test`) are in place.
