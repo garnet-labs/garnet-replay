@@ -6,7 +6,7 @@ import { attributionKind, captureAllowsComparison, compareProfileTrees, readProf
 import { buildModel, cardForPr, renderCard } from "../lib/card.mjs"
 import { assertVocabClean } from "../lib/guards.mjs"
 import { profileAttributionForComment, renderVerifyReport, verifyExhibit } from "../lib/verify.mjs"
-import { kitResponse } from "./fixtures/grounding.mjs"
+import { kitFetchResponse } from "./fixtures/grounding.mjs"
 
 const FIXTURE = new URL("./fixtures/demo-profiles/attribution-trees.json", import.meta.url)
 const TREES = JSON.parse(readFileSync(FIXTURE, "utf8"))
@@ -718,9 +718,19 @@ test("live verifier keeps its existing status and adds a review note without ref
   const fetchImpl = async (url) => {
     calls.push(url)
     if (url.includes("/api/public/")) assert.equal(gateComplete, url.includes("/122?"))
+    const kit = kitFetchResponse(url)
+    if (kit !== null) return kit
     let body
-    if (url.includes("/api/public/")) body = { profile: url.includes("/122?") ? profile(PREVIOUS, TREES.profiles[0].associations.slice(0, 3)) : profile() }
+    if (url.includes("/api/public/")) {
+      const recorded = url.includes("/122?") ? profile(PREVIOUS, TREES.profiles[0].associations.slice(0, 3)) : profile()
+      if (url.includes("/122?")) Object.assign(recorded.run, { ref: "refs/pull/1/merge", commit_sha: "c".repeat(40), head_sha: PREVIOUS })
+      body = { profile: recorded }
+    }
     else if (url.includes("/public/")) return { status: 200 }
+    else if (url.endsWith(`/commits/${"c".repeat(40)}`)) {
+      assert.equal(gateComplete, true)
+      body = { parents: [{ sha: HEAD }, { sha: PREVIOUS }] }
+    }
     else if (url.includes("/pulls/1")) body = { head: { sha: HEAD }, base: { sha: PREVIOUS }, state: "open", body: "", labels: [] }
     else if (url.includes("/comments?")) body = [comment(PREVIOUS, BASE_LINK), comment()]
     else if (url.includes("/check-runs?")) body = { check_runs: [{ name: "Garnet", status: "completed", conclusion: "success" }] }
@@ -730,7 +740,7 @@ test("live verifier keeps its existing status and adds a review note without ref
     return { ok: true, json: async () => body }
   }
   const result = await verifyExhibit("https://github.com/garnet-labs/example/pull/1", {
-    fetchImpl, exec: (_command, args) => kitResponse(args), onGateComplete: () => { gateComplete = true },
+    fetchImpl, onGateComplete: () => { gateComplete = true },
   })
   assert.equal(result.status, "PASS", JSON.stringify(result.reasons))
   assert.equal(result.attribution.added.length, 5)
