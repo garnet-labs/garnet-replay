@@ -38,16 +38,16 @@ Garnet evidence receipt for PR \`#218\` (garnet-labs/pnpm, head ${HEAD}). ${rece
 </details>`
 }
 
-function evaluate(body, { updatedAt = UPDATED_AT, dispatch = false } = {}) {
+function evaluate(body, { updatedAt = UPDATED_AT, dispatch = false, head = HEAD, record = RECORD } = {}) {
   const comments = [{
     user: { login: "garnet-runtime-review[bot]", type: "Bot" },
     performed_via_github_app: { id: 1249875 },
-    body: RECORD,
+    body: record,
   }]
   if (dispatch) comments.push({
     user: { login: "github-actions[bot]" },
     created_at: "2026-12-23T01:27:49Z",
-    body: `<!-- garnet:rereview-sent ${HEAD} coderabbit -->\nCodeRabbit: ready for review`,
+    body: `<!-- garnet:rereview-sent ${head} coderabbit -->\nCodeRabbit: ready for review`,
   })
   comments.push({
     id: 7974752390,
@@ -57,12 +57,12 @@ function evaluate(body, { updatedAt = UPDATED_AT, dispatch = false } = {}) {
     body,
   })
   return evaluateConsumption({
-    pr: { headRefOid: HEAD },
+    pr: { headRefOid: head },
     comments,
-    reviews: [{ user: { login: "coderabbitai[bot]" }, commit_id: HEAD, submitted_at: UPDATED_AT, body: "Review complete." }],
-    checks: [{ name: "Garnet record ready", head_sha: HEAD, app: { id: 1249875 },
+    reviews: [{ user: { login: "coderabbitai[bot]" }, commit_id: head, submitted_at: UPDATED_AT, body: "Review complete." }],
+    checks: [{ name: "Garnet record ready", head_sha: head, app: { id: 1249875 },
       status: "completed", conclusion: "success", completed_at: CHECK_AT }],
-    recordEdits: [{ editedAt: RECORD_AT, diff: RECORD }],
+    recordEdits: [{ editedAt: RECORD_AT, diff: record }],
   })
 }
 
@@ -113,6 +113,41 @@ test("strict grounding distinguishes App, MCP, and mirror receipts after a quali
     const result = evaluate(body, { dispatch: true })
     assert.equal(result.strictGrounding.CodeRabbit, expected)
     assert.equal(result.consumed, suffix === "")
+  }
+})
+
+test("ignores truncated scoped previews beside the complete CodeRabbit Explanation receipt", () => {
+  const head = "32d412c9542d0a57b16bac2d218be3c0b5f1eeb9"
+  for (const scope of ["previous-push", "pr-base", "base-ancestor"]) {
+    const receipt = `Garnet evidence: head ${head} · outcome unchanged · workload changed 0/added 0/removed 0 · scope ${scope}`
+    const opening = "Garnet evidence receipt for PR `#226` (garnet-labs/pnpm)."
+    const record = RECORD.replaceAll(HEAD, head).replace('"outcome":"first"', '"outcome":"unchanged"')
+      .replace('"scope":null', `"scope":"${scope}"`) + "\nRuntime record for PR #226."
+    for (const ellipsis of ["…", "..."]) {
+      const body = `<!-- This is an auto-generated comment: summarize by coderabbit.ai -->
+
+| Check | Explanation |
+| --- | --- |
+| ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg)&nbsp;Garnet Runtime Evidence Receipt | ${opening} ${receipt} ${ellipsis} |
+
+<details>
+<summary><strong>Full details: Garnet Runtime Evidence Receipt</strong></summary>
+<dl>
+<dd>
+<br>
+
+**Explanation**
+
+${opening} ${receipt} Verified App comment: https://github.com/garnet-labs/pnpm/pull/226#issuecomment-7978809750
+
+</dd>
+</dl>
+</details>`
+      const result = evaluate(body, { dispatch: true, head, record })
+      assert.equal(result.consumed, true, `${scope} ${ellipsis}`)
+      assert.equal(result.strictGrounding.CodeRabbit, "grounded", `${scope} ${ellipsis}`)
+      assert.equal(result.receipts[0].excerpt, receipt)
+    }
   }
 })
 
