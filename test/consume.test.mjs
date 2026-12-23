@@ -116,14 +116,18 @@ test("strict grounding distinguishes App, MCP, and mirror receipts after a quali
   }
 })
 
-test("the vendored MCP receipt without an explicit scope is not scored as App-comment consumption", () => {
-  const receipt = reviewerKit()[".coderabbit.yaml"].split("\n").map((line) => line.trim())
+test("vendored MCP receipts with or without scope are not scored as App-comment consumption", () => {
+  const template = reviewerKit()[".coderabbit.yaml"].split("\n").map((line) => line.trim())
     .find((line) => line.startsWith("Garnet evidence: head ") && line.endsWith(MCP))
     .replace("<full PR head SHA>", HEAD).replace("<MCP outcome>", "first").replaceAll("<n>", "0")
-  assert.equal(receipt, RECEIPT + MCP)
-  const result = evaluate(`Explanation: ${receipt} Basis: first record.`, { dispatch: true })
-  assert.equal(result.strictGrounding.CodeRabbit, "verified-mcp")
-  assert.equal(result.consumed, false)
+  assert.equal(template, RECEIPT + " · scope <scope>" + MCP)
+  const withoutScope = template.replace(" · scope <scope>", "")
+  assert.equal(withoutScope, RECEIPT + MCP)
+  for (const receipt of [withoutScope, template.replace("<scope>", "none")]) {
+    const result = evaluate(`Explanation: ${receipt} Basis: first record.`, { dispatch: true })
+    assert.equal(result.strictGrounding.CodeRabbit, "verified-mcp")
+    assert.equal(result.consumed, false)
+  }
   assert.equal(evaluate(`Explanation: ${RECEIPT} Basis: first record.`, { dispatch: true }).strictGrounding.CodeRabbit, "ungrounded")
   assert.equal(evaluate(`Explanation: ${RECEIPT} · scope previous-push${MCP}`, { dispatch: true }).strictGrounding.CodeRabbit, "ungrounded")
 })

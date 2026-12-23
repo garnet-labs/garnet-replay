@@ -14,7 +14,7 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "fc17f12a71359101af4ba87f1278a94321f7e813")
+  assert.equal(KIT_SOURCE.sha, "12ac3cc26c1adfc3e5f4b8d76a59e0d5fbdc4da0")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
@@ -47,10 +47,6 @@ function setWorkloadGuard(path, body, from, to) {
   return body.replace(literal(from), () => literal(to))
 }
 
-function strengthenedKit() {
-  return Object.fromEntries(Object.entries(reviewerKit()).map(([path, body]) => [path, setWorkloadGuard(path, body, WEAK_GUARD, FULL_GUARD)]))
-}
-
 function expectedCodeRabbitUpgrade(body, paragraph) {
   return body.replace(`        ${paragraph}`, () => `${CODE_RABBIT_RECEIPT}\n\n        ${CODE_RABBIT_PARAGRAPH}`) + CODE_RABBIT_CHECK
 }
@@ -69,7 +65,7 @@ function previousMirrorKit(previousParagraph = PREVIOUS_MIRROR_KIT_PARAGRAPH, pr
 }
 
 test("grounding migrates exact, raw, and customized adapters from the outgoing pins", () => {
-  const kit = strengthenedKit()
+  const kit = reviewerKit()
   const { [REVIEWER_SKILL_PATH]: skill, ...adapters } = kit
   const paths = Object.keys(adapters)
   const recordedAdapterHashes = [
@@ -99,11 +95,11 @@ test("grounding migrates exact, raw, and customized adapters from the outgoing p
     }
 
     for (const [before, expected] of [[exact, adapters], [raw, adapters], [customized(exact), customized(adapters)]]) {
-      const plan = planGrounding({ ...before, [REVIEWER_SKILL_PATH]: skill }, kit)
+      const plan = planGrounding({ ...before, [REVIEWER_SKILL_PATH]: skill })
       assert.equal(plan.conflict, false, pin)
       assert.deepEqual(plan.rows.filter(({ path }) => paths.includes(path)).map(({ status }) => status), paths.map(() => "merge"), pin)
       assert.deepEqual(plan.files, expected, pin)
-      assert.equal(planGrounding({ ...before, ...plan.files, [REVIEWER_SKILL_PATH]: skill }, kit).grounded, true, pin)
+      assert.equal(planGrounding({ ...before, ...plan.files, [REVIEWER_SKILL_PATH]: skill }).grounded, true, pin)
       for (const [path, body] of Object.entries(plan.files)) {
         const guidance = path === "greptile.json" ? JSON.parse(body).customContext.other[0].content : body
         const pathGuidance = path === ".coderabbit.yaml" ? guidance.split("  pre_merge_checks:")[0] : guidance
@@ -115,25 +111,43 @@ test("grounding migrates exact, raw, and customized adapters from the outgoing p
 })
 
 test("grounding replaces the exact outgoing skill and removes the two-condition guard", () => {
-  const kit = strengthenedKit()
+  const kit = reviewerKit()
   const path = REVIEWER_SKILL_PATH
   const previous = kit[path].replace(FULL_GUARD, () => WEAK_GUARD)
   assert.equal(createHash("sha256").update(previous).digest("hex"), "17a5273385f20f8d5856d78d5959f19e64d15f7df45a21d384b0b876252dde01")
-  const plan = planGrounding({ ...kit, [path]: previous }, kit)
+  const plan = planGrounding({ ...kit, [path]: previous })
   assert.deepEqual(plan.rows.find((row) => row.path === path), { path, status: "merge", content: kit[path] })
   assert.equal(plan.files[path].includes(WEAK_GUARD), false)
 })
 
 test("grounding replaces the customized outgoing skill guard in place and preserves policy", () => {
-  const kit = strengthenedKit()
+  const kit = reviewerKit()
   const path = REVIEWER_SKILL_PATH
   const local = (body) => body.replace("## ", "## Local policy\n\nKeep the workspace review rules.\n\n## ")
   const previous = local(kit[path]).replace(FULL_GUARD, () => WEAK_GUARD)
-  const plan = planGrounding({ ...kit, [path]: previous }, kit)
+  const plan = planGrounding({ ...kit, [path]: previous })
   assert.deepEqual(plan.rows.find((row) => row.path === path), { path, status: "merge", content: local(kit[path]) })
   assert.equal(plan.files[path].includes(WEAK_GUARD), false)
-  assert.equal(plan.files[path].includes(canonicalParagraph(kit)), false)
-  assert.equal(planGrounding({ ...kit, ...plan.files }, kit).grounded, true)
+  assert.equal(plan.files[path].includes(canonicalParagraph()), false)
+  assert.equal(planGrounding({ ...kit, ...plan.files }).grounded, true)
+})
+
+test("grounding migrates ba0afaf CodeRabbit checks and retains local policy", () => {
+  const kit = reviewerKit()
+  const path = ".coderabbit.yaml"
+  const previous = kit[path].replace(CODE_RABBIT_CHECK, () => FC17F12_CODE_RABBIT_CHECK)
+  const raw = previous.replace(/^knowledge_base:\n  mcp:\n    usage: enabled\n\n/, "")
+  const local = (body) => body.replace("    usage: enabled\n", "    usage: enabled # repository policy\n")
+    .replace("  path_instructions:\n", '  path_instructions:\n    - path: "packages/**"\n      instructions: |\n        Retain workspace policy.\n')
+  assert.equal(createHash("sha256").update(previous).digest("hex"), "6018bce52afc78cc35d79b3fd9b1d838fd5982eaaea93c4459998d9ca5cda9d9")
+  assert.equal(createHash("sha256").update(raw).digest("hex"), "0e05aa43fcb0979c2ced8ebdeeeb1a9e6e4235123136ea931063551bac59b29b")
+  for (const [body, expected] of [[previous, kit[path]], [raw, kit[path]], [local(previous), local(kit[path])]]) {
+    const plan = planGrounding({ ...kit, [path]: body })
+    assert.equal(plan.conflict, false)
+    assert.deepEqual(plan.rows.find((row) => row.path === path), { path, status: "merge", content: expected })
+    assert.doesNotMatch(plan.files[path], /get_runtime_review/)
+    assert.match(plan.files[path], / · scope <scope> · verified via Garnet MCP/)
+  }
 })
 
 test("grounding migrates the f18ceb1 CodeRabbit check to source-scoped row guidance", () => {
