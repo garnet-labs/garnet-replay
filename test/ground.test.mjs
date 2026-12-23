@@ -14,7 +14,7 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "c770501d5fa1b19c4447cbb43eabfd2714dc3e4d")
+  assert.equal(KIT_SOURCE.sha, "f18ceb10946fac33b0385e1f270c9e6d6a558710")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
@@ -26,6 +26,7 @@ test("vendored reviewer files preserve pinned source bytes", () => {
 })
 
 const CODE_RABBIT_CHECK = reviewerKit()[".coderabbit.yaml"].slice(reviewerKit()[".coderabbit.yaml"].indexOf("  pre_merge_checks:"))
+const C770501_CODE_RABBIT_CHECK = readFileSync(new URL("./fixtures/c770501-coderabbit-pre-merge-checks.yaml", import.meta.url), "utf8")
 const CODE_RABBIT_RECEIPT = reviewerKit()[".coderabbit.yaml"].split("\n").find((line) => line.startsWith("        Use the PR-level "))
 const CODE_RABBIT_PARAGRAPH = reviewerKit()[".coderabbit.yaml"].split("\n").find((line) => line.startsWith("        The Runtime Review comment")).trimStart()
 const CODE_RABBIT_FALLBACK = reviewerKit()[".coderabbit.yaml"].split("\n").find((line) => line.startsWith("        Fork-test PR-body mirror fallback")).trimStart()
@@ -47,12 +48,33 @@ function previousMirrorKit(previousParagraph = PREVIOUS_MIRROR_KIT_PARAGRAPH, pr
   }))
 }
 
+test("grounding migrates the c770501 CodeRabbit receipt to verified MCP guidance", () => {
+  const kit = reviewerKit()
+  const current = kit[".coderabbit.yaml"]
+  const previous = current.replace(CODE_RABBIT_CHECK, () => C770501_CODE_RABBIT_CHECK)
+  assert.equal(createHash("sha256").update(previous).digest("hex"), "9f9733532cb14e99a21f9895ce95e6026b0c4257490f184a3ceac8ca0c70eb8f")
+  assert.match(CODE_RABBIT_CHECK, / · verified via Garnet MCP/)
+
+  const local = (body) => body.replace("  path_instructions:\n", '  path_instructions:\n    - path: "packages/**"\n      instructions: |\n        Retain repository workspace policy.\n')
+    .replace("    usage: enabled\n", "    usage: enabled # local policy\n")
+  const raw = previous.slice(previous.indexOf("reviews:"))
+  for (const [body, expected] of [[previous, current], [raw, current], [local(previous), local(current)]]) {
+    assert.equal(reviewerGrounded(".coderabbit.yaml", body), false)
+    const plan = planGrounding({ ...kit, ".coderabbit.yaml": body })
+    assert.equal(plan.conflict, false)
+    assert.equal(plan.rows.find((row) => row.path === ".coderabbit.yaml").status, "merge")
+    assert.deepEqual(plan.files, { ".coderabbit.yaml": expected })
+    assert.equal(planGrounding({ ...kit, ...plan.files }).grounded, true)
+  }
+})
+
 test("grounding replaces the 0322c63 CodeRabbit check without changing local path instructions", () => {
   const kit = reviewerKit()
   const current = kit[".coderabbit.yaml"]
   const guard = 'Say "No new workload destination; new connection not tied to a workflow step" only when the recorded workload `added` count is `0`, no recorded job has a new workload destination, no job is first time recorded, and that section has a `+` row.'
   assert.ok(CODE_RABBIT_CHECK.includes(guard))
-  const previous = current.replace(guard, 'When no job is first time recorded and that section has a `+` row, say "No new workload destination; new connection not tied to a workflow step".')
+  const previous = current.replace(CODE_RABBIT_CHECK, () => C770501_CODE_RABBIT_CHECK)
+    .replace(guard, 'When no job is first time recorded and that section has a `+` row, say "No new workload destination; new connection not tied to a workflow step".')
   assert.equal(createHash("sha256").update(previous).digest("hex"), "371571d091362eb202ea87b0245a7030feb3f9bee0362fa98532dac3eb130521")
 
   const localPaths = '    - path: "packages/**"\n      instructions: |\n        Keep workspace policy.\n    - path: "sandbox/**"\n      instructions: |\n        Keep sandbox policy.\n'
@@ -72,6 +94,7 @@ test("grounding replaces the a2d4d50 CodeRabbit check and removes duplicate rece
   const kit = reviewerKit()
   const current = kit[".coderabbit.yaml"]
   const previous = current
+    .replace(CODE_RABBIT_CHECK, () => C770501_CODE_RABBIT_CHECK)
     .replace(CODE_RABBIT_PARAGRAPH, () => canonicalParagraph())
     .replace(CODE_RABBIT_FALLBACK, () => kit["REVIEW.md"].split("\n").find((line) => line.startsWith("Fork-test PR-body mirror fallback (opt-in config only):")))
     .replace(/^ {10}For a usable record, surface new connections in .*\n/m, "")
@@ -373,8 +396,9 @@ test("grounding replaces prior kit bytes and paragraphs without retaining legacy
     ".greptile/rules.md": rules,
   })
   assert.equal(all.conflict, false)
-  for (const body of Object.values(all.files)) {
-    assert.doesNotMatch(body, /get_runtime_review|get_execution_profile|garnet-runtime-review-mcp\.vercel\.app/)
+  for (const [path, body] of Object.entries(all.files)) {
+    const guidance = path === ".coderabbit.yaml" ? body.replace(CODE_RABBIT_CHECK, "") : body
+    assert.doesNotMatch(guidance, /get_runtime_review|get_execution_profile|garnet-runtime-review-mcp\.vercel\.app/)
   }
   assert.equal(mergeReviewer("REVIEW.md", `${markdown}${PREVIOUS_CANONICAL_PARAGRAPH}`), null)
   assert.equal(mergeReviewer("greptile.json", JSON.stringify({ first: PREVIOUS_CANONICAL_PARAGRAPH, second: PREVIOUS_CANONICAL_PARAGRAPH })), null)

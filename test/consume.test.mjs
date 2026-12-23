@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { evaluateConsumption } from "../lib/consume.mjs"
+import { reviewerKit } from "../lib/ground.mjs"
 
 const HEAD = "cf28fa8f28c09ae6b57c8f96ac6b60e7ab6ff908"
 const CREATED_AT = "2026-12-23T01:20:31Z"
@@ -113,4 +114,16 @@ test("strict grounding distinguishes App, MCP, and mirror receipts after a quali
     assert.equal(result.strictGrounding.CodeRabbit, expected)
     assert.equal(result.consumed, suffix === "")
   }
+})
+
+test("the vendored MCP receipt without an explicit scope is not scored as App-comment consumption", () => {
+  const receipt = reviewerKit()[".coderabbit.yaml"].split("\n").map((line) => line.trim())
+    .find((line) => line.startsWith("Garnet evidence: head ") && line.endsWith(MCP))
+    .replace("<full PR head SHA>", HEAD).replace("<MCP outcome>", "first").replaceAll("<n>", "0")
+  assert.equal(receipt, RECEIPT + MCP)
+  const result = evaluate(`Explanation: ${receipt} Basis: first record.`, { dispatch: true })
+  assert.equal(result.strictGrounding.CodeRabbit, "verified-mcp")
+  assert.equal(result.consumed, false)
+  assert.equal(evaluate(`Explanation: ${RECEIPT} Basis: first record.`, { dispatch: true }).strictGrounding.CodeRabbit, "ungrounded")
+  assert.equal(evaluate(`Explanation: ${RECEIPT} · scope previous-push${MCP}`, { dispatch: true }).strictGrounding.CodeRabbit, "ungrounded")
 })
