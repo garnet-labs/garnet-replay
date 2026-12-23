@@ -1,10 +1,10 @@
 {
   "repository": "garnet-labs/garnet-runtime-review-mcp",
-  "sha": "a2d4d50f613a3c466dca3ec94ceea9aa51e3eac9",
+  "sha": "0322c63d58cfb63058e09875cda440f0018a299f",
   "files": {
     ".coderabbit.yaml": {
       "source": "examples/reviewers/fork-test/.coderabbit.yaml",
-      "sha256": "49975ada295e0a7da7e2789d7f4dd43d8cd81d8941f6ca4204d7dd402427816e"
+      "sha256": "84587974e35022b81a72e6ba706cdfdb0575011d78cc2c90d52fc537438b1de0"
     },
     ".pr_agent.toml": {
       "source": "examples/reviewers/fork-test/.pr_agent.toml",

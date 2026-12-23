@@ -14,7 +14,7 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "a2d4d50f613a3c466dca3ec94ceea9aa51e3eac9")
+  assert.equal(KIT_SOURCE.sha, "0322c63d58cfb63058e09875cda440f0018a299f")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
@@ -27,9 +27,11 @@ test("vendored reviewer files preserve pinned source bytes", () => {
 
 const CODE_RABBIT_CHECK = reviewerKit()[".coderabbit.yaml"].slice(reviewerKit()[".coderabbit.yaml"].indexOf("  pre_merge_checks:"))
 const CODE_RABBIT_RECEIPT = reviewerKit()[".coderabbit.yaml"].split("\n").find((line) => line.startsWith("        Use the PR-level "))
+const CODE_RABBIT_PARAGRAPH = reviewerKit()[".coderabbit.yaml"].split("\n").find((line) => line.startsWith("        The Runtime Review comment")).trimStart()
+const CODE_RABBIT_FALLBACK = reviewerKit()[".coderabbit.yaml"].split("\n").find((line) => line.startsWith("        Fork-test PR-body mirror fallback")).trimStart()
 
 function expectedCodeRabbitUpgrade(body, paragraph) {
-  return body.replace(`        ${paragraph}`, () => `${CODE_RABBIT_RECEIPT}\n\n        ${canonicalParagraph()}`) + CODE_RABBIT_CHECK
+  return body.replace(`        ${paragraph}`, () => `${CODE_RABBIT_RECEIPT}\n\n        ${CODE_RABBIT_PARAGRAPH}`) + CODE_RABBIT_CHECK
 }
 
 function previousMirrorKit(previousParagraph = PREVIOUS_MIRROR_KIT_PARAGRAPH, previousFallbackText = PREVIOUS_MIRROR_FALLBACK_PARAGRAPH) {
@@ -38,11 +40,47 @@ function previousMirrorKit(previousParagraph = PREVIOUS_MIRROR_KIT_PARAGRAPH, pr
   return Object.fromEntries(Object.entries(kit).map(([path, body]) => {
     const [canonical, currentFallback, previousCanonical, previousFallback] = path === "greptile.json"
       ? [canonicalParagraph(), fallback, previousParagraph, previousFallbackText].map((text) => JSON.stringify(text).slice(1, -1))
-      : [canonicalParagraph(), fallback, previousParagraph, previousFallbackText]
+      : path === ".coderabbit.yaml" ? [CODE_RABBIT_PARAGRAPH, CODE_RABBIT_FALLBACK, previousParagraph, previousFallbackText]
+        : [canonicalParagraph(), fallback, previousParagraph, previousFallbackText]
     const previous = body.replace(canonical, () => previousCanonical).replace(currentFallback, () => previousFallback)
     return [path, path === ".coderabbit.yaml" ? previous.replace(CODE_RABBIT_CHECK, "").replace(`${CODE_RABBIT_RECEIPT}\n\n`, "") : previous]
   }))
 }
+
+test("grounding replaces the a2d4d50 CodeRabbit check and removes duplicate receipt guidance from file instructions", () => {
+  const kit = reviewerKit()
+  const current = kit[".coderabbit.yaml"]
+  const previous = current
+    .replace(CODE_RABBIT_PARAGRAPH, () => canonicalParagraph())
+    .replace(CODE_RABBIT_FALLBACK, () => kit["REVIEW.md"].split("\n").find((line) => line.startsWith("Fork-test PR-body mirror fallback (opt-in config only):")))
+    .replace(/^ {10}For a usable record, surface new connections in .*\n/m, "")
+  assert.equal(createHash("sha256").update(previous).digest("hex"), "c910eccda3e1b0e656764efde701c79f55d5631326d6ba7f212315301cb61b1f")
+  const local = (body) => body.replace('    - path: "**"\n', '    - path: "packages/**"\n      instructions: |\n        Keep local workspace instructions.\n    - path: "**"\n')
+  const olderPaths = previous.replace(previous.slice(previous.indexOf("  pre_merge_checks:")), CODE_RABBIT_CHECK)
+  for (const body of [previous, local(previous), local(olderPaths)]) {
+    assert.equal(reviewerGrounded(".coderabbit.yaml", body), false)
+    const plan = planGrounding({ ...kit, ".coderabbit.yaml": body })
+    assert.equal(plan.conflict, false)
+    assert.equal(plan.grounded, false)
+    assert.equal(plan.files[".coderabbit.yaml"], body === previous ? current : local(current))
+    assert.equal(planGrounding({ ...kit, ...plan.files }).grounded, true)
+  }
+  assert.doesNotMatch(current.split("  pre_merge_checks:")[0], /Emit exactly one standalone receipt|use this receipt line instead/)
+  assert.match(CODE_RABBIT_CHECK, /surface new connections in `Not tied to a workflow step`/)
+})
+
+test("grounding adds a missing CodeRabbit check even when current file instructions are present", () => {
+  const kit = reviewerKit()
+  const instructions = kit[".coderabbit.yaml"].replace(CODE_RABBIT_CHECK, "")
+  for (const suffix of ["", "  pre_merge_checks: {}\n", "  pre_merge_checks:\n    custom_checks: []\n"]) {
+    const body = instructions + suffix
+    assert.equal(reviewerGrounded(".coderabbit.yaml", body), false)
+    const plan = planGrounding({ ...kit, ".coderabbit.yaml": body })
+    assert.equal(plan.grounded, false)
+    assert.equal(plan.conflict, false)
+    assert.equal(plan.files[".coderabbit.yaml"], kit[".coderabbit.yaml"])
+  }
+})
 
 test("grounding upgrades exact and customized fde2598 adapters without replacing repository policy", () => {
   const kit = reviewerKit()
@@ -57,6 +95,7 @@ test("grounding upgrades exact and customized fde2598 adapters without replacing
   ])
   const updated = Object.fromEntries(paths.map((path) => [path, kit[path]]))
   const plan = planGrounding(previous)
+  assert.equal(reviewerGrounded(".coderabbit.yaml", previous[".coderabbit.yaml"]), false)
   assert.equal(plan.conflict, false)
   assert.deepEqual(plan.files, updated)
   const sourceYaml = previous[".coderabbit.yaml"].replace(/^knowledge_base:\n  mcp:\n    usage: enabled\n\n/, "")
@@ -97,6 +136,7 @@ test("grounding replaces the 0c78730 kit and preserves local additions in each a
   const kit = reviewerKit()
   const previous = previousMirrorKit(PREVIOUS_FORK_TEST_PARAGRAPH, PREVIOUS_FORK_TEST_FALLBACK)
   const updated = Object.fromEntries(Object.entries(kit).filter(([path, body]) => previous[path] !== body))
+  assert.equal(reviewerGrounded(".coderabbit.yaml", previous[".coderabbit.yaml"]), false)
   assert.equal(Object.keys(updated).length, 4)
   assert.deepEqual(planGrounding(previous).files, updated)
   const rawCodeRabbit = previous[".coderabbit.yaml"].replace(/^knowledge_base:\n  mcp:\n    usage: enabled\n\n/, "")
@@ -113,6 +153,7 @@ test("grounding upgrades the 90b5cb9 reviewer kit and preserves customized polic
   const kit = reviewerKit()
   const previous = previousMirrorKit()
   const plan = planGrounding(previous)
+  assert.equal(reviewerGrounded(".coderabbit.yaml", previous[".coderabbit.yaml"]), false)
   assert.equal(plan.conflict, false)
   assert.deepEqual(plan.files, Object.fromEntries(Object.entries(kit).filter(([path, body]) => previous[path] !== body)))
   assert.equal(Object.keys(plan.files).length, 4)
@@ -156,7 +197,7 @@ test("grounding upgrades the previous CodeRabbit kit without disabling MCP", () 
   const source = readFileSync(new URL("../live/templates/reviewers/.coderabbit.yaml", import.meta.url), "utf8")
   assert.equal(reviewerGrounded(".coderabbit.yaml", source), false)
   const kit = reviewerKit()
-  const previous = kit[".coderabbit.yaml"].replace(canonicalParagraph(), () => PREVIOUS_VENDOR_PARAGRAPH)
+  const previous = kit[".coderabbit.yaml"].replace(CODE_RABBIT_PARAGRAPH, () => PREVIOUS_VENDOR_PARAGRAPH)
   const plan = planGrounding({ ...kit, ".coderabbit.yaml": previous })
   assert.equal(plan.conflict, false)
   assert.equal(plan.files[".coderabbit.yaml"], kit[".coderabbit.yaml"])
@@ -201,7 +242,7 @@ test("paragraph-grounded custom files retain their policy and CodeRabbit require
   const paragraph = canonicalParagraph()
   for (const path of Object.keys(kit).filter((path) => path !== ".coderabbit.yaml")) assert.equal(reviewerGrounded(path, `upstream policy\n${paragraph}`), true)
   assert.equal(reviewerGrounded(".coderabbit.yaml", paragraph), false)
-  assert.equal(reviewerGrounded(".coderabbit.yaml", `knowledge_base:\n  mcp:\n    usage: enabled\nreviews:\n  instructions: ${paragraph}`), true)
+  assert.equal(reviewerGrounded(".coderabbit.yaml", `knowledge_base:\n  mcp:\n    usage: enabled\nreviews:\n  instructions: ${paragraph}`), false)
   for (const block of ["knowledge_base:\n  mcp:\n    usage: disabled", "knowledge_base:\n  mcp:\n    other: true\n  sibling:\n    usage: enabled", "knowledge_base:\n  mcp:\n    usage: enabled\n  mcp:\n    usage: disabled"]) {
     assert.equal(reviewerGrounded(".coderabbit.yaml", `${block}\n# ${paragraph}`), false)
   }
@@ -371,7 +412,7 @@ test("grounding upgrades the cbc0ebe kit: exact bytes are replaced and its parag
   for (const [path, content] of Object.entries(state.files)) {
     const body = path === "greptile.json" ? JSON.parse(content).customContext.other[0].content : content
     assert.equal(body.includes(paragraph), false)
-    assert.equal(body.split(canonicalParagraph()).length - 1, 1)
+    assert.equal(body.split(path === ".coderabbit.yaml" ? CODE_RABBIT_PARAGRAPH : canonicalParagraph()).length - 1, 1)
   }
   assert.equal(planGrounding({ ...kit, ...state.files, ".greptile": null }).grounded, true)
 
@@ -392,7 +433,7 @@ test("grounding checks committed adapters without recent reviewer output", async
   const previous = PREVIOUS_CANONICAL_PARAGRAPHS.at(-1)
   const escaped = (text) => JSON.stringify(text).slice(1, -1)
   const stale = {
-    ".coderabbit.yaml": kit[".coderabbit.yaml"].replace(canonicalParagraph(), () => previous),
+    ".coderabbit.yaml": kit[".coderabbit.yaml"].replace(CODE_RABBIT_PARAGRAPH, () => previous),
     ".pr_agent.toml": kit[".pr_agent.toml"].replace(canonicalParagraph(), () => previous),
     "greptile.json": kit["greptile.json"].replace(escaped(canonicalParagraph()), () => escaped(previous)),
   }
