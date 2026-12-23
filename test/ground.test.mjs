@@ -14,7 +14,7 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "0322c63d58cfb63058e09875cda440f0018a299f")
+  assert.equal(KIT_SOURCE.sha, "c770501d5fa1b19c4447cbb43eabfd2714dc3e4d")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
@@ -46,6 +46,27 @@ function previousMirrorKit(previousParagraph = PREVIOUS_MIRROR_KIT_PARAGRAPH, pr
     return [path, path === ".coderabbit.yaml" ? previous.replace(CODE_RABBIT_CHECK, "").replace(`${CODE_RABBIT_RECEIPT}\n\n`, "") : previous]
   }))
 }
+
+test("grounding replaces the 0322c63 CodeRabbit check without changing local path instructions", () => {
+  const kit = reviewerKit()
+  const current = kit[".coderabbit.yaml"]
+  const guard = 'Say "No new workload destination; new connection not tied to a workflow step" only when the recorded workload `added` count is `0`, no recorded job has a new workload destination, no job is first time recorded, and that section has a `+` row.'
+  assert.ok(CODE_RABBIT_CHECK.includes(guard))
+  const previous = current.replace(guard, 'When no job is first time recorded and that section has a `+` row, say "No new workload destination; new connection not tied to a workflow step".')
+  assert.equal(createHash("sha256").update(previous).digest("hex"), "371571d091362eb202ea87b0245a7030feb3f9bee0362fa98532dac3eb130521")
+
+  const localPaths = '    - path: "packages/**"\n      instructions: |\n        Keep workspace policy.\n    - path: "sandbox/**"\n      instructions: |\n        Keep sandbox policy.\n'
+  const local = (body) => body.replace("  path_instructions:\n", "  path_instructions:\n" + localPaths)
+  const raw = previous.slice(previous.indexOf("reviews:"))
+  for (const [body, expected] of [[previous, current], [raw, current], [local(previous), local(current)]]) {
+    assert.equal(reviewerGrounded(".coderabbit.yaml", body), false)
+    const plan = planGrounding({ ...kit, ".coderabbit.yaml": body })
+    assert.equal(plan.conflict, false)
+    assert.equal(plan.rows.find((row) => row.path === ".coderabbit.yaml").status, "merge")
+    assert.deepEqual(plan.files, { ".coderabbit.yaml": expected })
+    assert.equal(planGrounding({ ...kit, ...plan.files }).grounded, true)
+  }
+})
 
 test("grounding replaces the a2d4d50 CodeRabbit check and removes duplicate receipt guidance from file instructions", () => {
   const kit = reviewerKit()
