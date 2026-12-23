@@ -55,7 +55,8 @@ exists; a proposed PR is pending until merged onto the default branch.
 requires default-branch grounding (emergency opt-out: `--allow-ungrounded`);
 `verify` fails if the shared instructions or skill are missing, conflicting, or unreadable. The override
 does not bypass verification. Each file may be the pinned bytes or contain the
-canonical paragraph verbatim. CodeRabbit also needs
+canonical paragraph verbatim; a customized skill can retain the pinned skill's
+workload guidance verbatim. CodeRabbit also needs
 `knowledge_base.mcp.usage: enabled` (ordinary block YAML or JSON syntax).
 Unsupported/ambiguous MCP syntax needs manual resolution; account-level MCP
 installation is separate.
@@ -74,7 +75,7 @@ fork onboarding enables CodeRabbit MCP usage without provisioning the account co
 Private repositories use comment markers and inline guidance, not hosted MCP.
 
 The source is `garnet-labs/garnet-runtime-review-mcp` at
-`fde25981f9ba95677bfa9e1b216740bac5707055`. The four opt-in fork-testing files under
+`12ac3cc26c1adfc3e5f4b8d76a59e0d5fbdc4da0`. The four opt-in fork-testing files under
 `examples/reviewers/fork-test/` plus `skills/garnet-runtime-review/SKILL.md` are vendored
 byte-for-byte in `live/templates/reviewers/`; `source.json` records source paths
 and SHA-256 hashes checked by the offline suite. Re-vendor intentionally:

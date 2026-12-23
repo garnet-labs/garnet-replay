@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync
 import { execFileSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { canonicalParagraph, ground, groundingAt, groundingInventory, instrumentedRepos, KIT_SOURCE, mergeReviewer, planGrounding, PREVIOUS_CANONICAL_PARAGRAPH, PREVIOUS_CANONICAL_PARAGRAPHS, PREVIOUS_FORK_TEST_FALLBACK, PREVIOUS_FORK_TEST_PARAGRAPH, PREVIOUS_MIRROR_FALLBACK_PARAGRAPH, PREVIOUS_MIRROR_KIT_PARAGRAPH, PREVIOUS_OPT_IN_PARAGRAPH, PREVIOUS_VENDOR_PARAGRAPH, requireGrounding, reviewerGrounded, reviewerKit } from "../lib/ground.mjs"
+import { canonicalParagraph, ground, groundingAt, groundingInventory, instrumentedRepos, KIT_SOURCE, mergeReviewer, planGrounding, PREVIOUS_CANONICAL_PARAGRAPH, PREVIOUS_CANONICAL_PARAGRAPHS, PREVIOUS_FORK_TEST_FALLBACK, PREVIOUS_FORK_TEST_PARAGRAPH, PREVIOUS_MIRROR_FALLBACK_PARAGRAPH, PREVIOUS_MIRROR_KIT_PARAGRAPH, PREVIOUS_OPT_IN_PARAGRAPH, PREVIOUS_VENDOR_PARAGRAPH, requireGrounding, REVIEWER_SKILL_PATH, reviewerGrounded, reviewerKit } from "../lib/ground.mjs"
 import { carryReviewerGuidance, executePlan, GARNET_ACTION_PIN, planPureReplay, planReplay, planSetup } from "../lib/replay-pr.mjs"
 import { planPrepared } from "../lib/replay-prepared.mjs"
 import { livePr } from "../lib/commands.mjs"
@@ -14,7 +14,7 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "fc17f12a71359101af4ba87f1278a94321f7e813")
+  assert.equal(KIT_SOURCE.sha, "12ac3cc26c1adfc3e5f4b8d76a59e0d5fbdc4da0")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
@@ -31,6 +31,21 @@ const F18CEB1_CODE_RABBIT_CHECK = readFileSync(new URL("./fixtures/f18ceb1-coder
 const CODE_RABBIT_RECEIPT = reviewerKit()[".coderabbit.yaml"].split("\n").find((line) => line.startsWith("        Use the PR-level "))
 const CODE_RABBIT_PARAGRAPH = reviewerKit()[".coderabbit.yaml"].split("\n").find((line) => line.startsWith("        The Runtime Review comment")).trimStart()
 const CODE_RABBIT_FALLBACK = reviewerKit()[".coderabbit.yaml"].split("\n").find((line) => line.startsWith("        Fork-test PR-body mirror fallback")).trimStart()
+const WEAK_GUARD = 'Say "No new workload destination; new connection not tied to a workflow step" only when no job is first time recorded and that section has a `+` row.'
+const FULL_GUARD = 'Say "No new workload destination; new connection not tied to a workflow step" only when the recorded workload `added` count is `0`, no recorded job has a new workload destination, no job is first time recorded, and that section has a `+` row.'
+const FC17F12_CODE_RABBIT_CHECK = F18CEB1_CODE_RABBIT_CHECK.replace(
+  "          For a usable record, surface new connections in `Not tied to a workflow step` in the Explanation alongside the receipt: quote each `+` row verbatim. Say \"No new workload destination; new connection not tied to a workflow step\" only when the recorded workload `added` count is `0`, no recorded job has a new workload destination, no job is first time recorded, and that section has a `+` row. Never call not-tied rows runner noise or background.",
+  "          With only an MCP response, note separately from the receipt that per-job and not-tied rows are not included in the MCP summary. Do not say \"No new workload destination; new connection not tied to a workflow step\" or claim whether the `Not tied to a workflow step` section has any `+` rows. State per-job first-time or destination facts only if the actual response supplies them verbatim; never infer them from summary counts or missing items.\n          Only when you inspect the verified App comment body or the explicitly unverified eligible fork-test mirror, surface new connections in `Not tied to a workflow step` in the Explanation alongside the receipt: quote each `+` row verbatim. Say \"No new workload destination; new connection not tied to a workflow step\" only when the inspected content establishes all of the following: the recorded workload `added` count is `0`, no recorded job has a new workload destination, no job is first time recorded, and that section has a `+` row. Never call not-tied rows runner noise or background.",
+)
+
+function outgoingCodeRabbit(check = CODE_RABBIT_CHECK) {
+  return reviewerKit()[".coderabbit.yaml"].replace(FULL_GUARD, () => WEAK_GUARD).replace(CODE_RABBIT_CHECK, () => check)
+}
+
+function setWorkloadGuard(path, body, from, to) {
+  const literal = (guard) => path === "greptile.json" ? JSON.stringify(guard).slice(1, -1) : guard
+  return body.replace(literal(from), () => literal(to))
+}
 
 function expectedCodeRabbitUpgrade(body, paragraph) {
   return body.replace(`        ${paragraph}`, () => `${CODE_RABBIT_RECEIPT}\n\n        ${CODE_RABBIT_PARAGRAPH}`) + CODE_RABBIT_CHECK
@@ -49,11 +64,97 @@ function previousMirrorKit(previousParagraph = PREVIOUS_MIRROR_KIT_PARAGRAPH, pr
   }))
 }
 
+test("grounding migrates exact, raw, and customized adapters from the outgoing pins", () => {
+  const kit = reviewerKit()
+  const { [REVIEWER_SKILL_PATH]: skill, ...adapters } = kit
+  const paths = Object.keys(adapters)
+  const recordedAdapterHashes = [
+    "d5017593a49678340109d52618661aaed26eddb82961195e305b941069e7560f",
+    "8e9e7bff01e126f8576c71adc5e8406363030448988fd2ba88a7a6a107539db0",
+    "c9d4e5d98105b9a597eff66e203855286f585d06350cc2c7666c69168288fc18",
+  ]
+  const customize = {
+    ".coderabbit.yaml": (body) => body.replace("  path_instructions:\n", '  path_instructions:\n    - path: "packages/**"\n      instructions: |\n        Retain workspace policy.\n')
+      .replace("    usage: enabled\n", "    usage: enabled # local policy\n"),
+    ".pr_agent.toml": (body) => `${body}\n[config]\nverbosity_level = 2\n`,
+    "greptile.json": (body) => `${JSON.stringify({ ...JSON.parse(body), localPolicy: "keep" }, null, 2)}\n`,
+    "REVIEW.md": (body) => `# Local policy\n\nKeep this rule.\n\n${body}`,
+  }
+  const customized = (files) => Object.fromEntries(paths.map((path) => [path, customize[path](files[path])]))
+
+  for (const [pin, check, installedHash, rawHash] of [
+    ["c770501", C770501_CODE_RABBIT_CHECK, "9f9733532cb14e99a21f9895ce95e6026b0c4257490f184a3ceac8ca0c70eb8f", "e56eb487a8a23c837c03781a04d8d3d281ec4ae58a3a3be5e17c56194b8471ed"],
+    ["f18ceb1", F18CEB1_CODE_RABBIT_CHECK, "6dd20bd904509c4ba6f193b63ce16edc49d2c9edf397bca928188aeae41bdefb", "39639e7a32f90e3268f6a000fe275c7ed3977232d8e77be2605b0f9753314fd5"],
+    ["fc17f12", FC17F12_CODE_RABBIT_CHECK, "8ab3f5f68a64fcb059c62e6d6e1127abb0aeeba7b7497d3a99d19d7ad14f56f1", "2b4153e1f1544ee4483639aaf636b2f5f26e8fead21e486fc5e4933f6944ebc3"],
+  ]) {
+    const exact = Object.fromEntries(paths.map((path) => [path, setWorkloadGuard(path, kit[path], FULL_GUARD, WEAK_GUARD)]))
+    exact[".coderabbit.yaml"] = outgoingCodeRabbit(check)
+    const raw = { ...exact, ".coderabbit.yaml": exact[".coderabbit.yaml"].replace(/^knowledge_base:\n  mcp:\n    usage: enabled\n\n/, "") }
+    for (const [files, hash] of [[exact, installedHash], [raw, rawHash]]) {
+      assert.deepEqual(paths.map((path) => createHash("sha256").update(files[path]).digest("hex")), [hash, ...recordedAdapterHashes], pin)
+    }
+
+    for (const [before, expected] of [[exact, adapters], [raw, adapters], [customized(exact), customized(adapters)]]) {
+      const plan = planGrounding({ ...before, [REVIEWER_SKILL_PATH]: skill })
+      assert.equal(plan.conflict, false, pin)
+      assert.deepEqual(plan.rows.filter(({ path }) => paths.includes(path)).map(({ status }) => status), paths.map(() => "merge"), pin)
+      assert.deepEqual(plan.files, expected, pin)
+      assert.equal(planGrounding({ ...before, ...plan.files, [REVIEWER_SKILL_PATH]: skill }).grounded, true, pin)
+      for (const [path, body] of Object.entries(plan.files)) {
+        const guidance = path === "greptile.json" ? JSON.parse(body).customContext.other[0].content : body
+        const pathGuidance = path === ".coderabbit.yaml" ? guidance.split("  pre_merge_checks:")[0] : guidance
+        assert.equal(guidance.includes(WEAK_GUARD), false, path)
+        assert.equal(pathGuidance.split(FULL_GUARD).length - 1, 1, path)
+      }
+    }
+  }
+})
+
+test("grounding replaces the exact outgoing skill and removes the two-condition guard", () => {
+  const kit = reviewerKit()
+  const path = REVIEWER_SKILL_PATH
+  const previous = kit[path].replace(FULL_GUARD, () => WEAK_GUARD)
+  assert.equal(createHash("sha256").update(previous).digest("hex"), "17a5273385f20f8d5856d78d5959f19e64d15f7df45a21d384b0b876252dde01")
+  const plan = planGrounding({ ...kit, [path]: previous })
+  assert.deepEqual(plan.rows.find((row) => row.path === path), { path, status: "merge", content: kit[path] })
+  assert.equal(plan.files[path].includes(WEAK_GUARD), false)
+})
+
+test("grounding replaces the customized outgoing skill guard in place and preserves policy", () => {
+  const kit = reviewerKit()
+  const path = REVIEWER_SKILL_PATH
+  const local = (body) => body.replace("## ", "## Local policy\n\nKeep the workspace review rules.\n\n## ")
+  const previous = local(kit[path]).replace(FULL_GUARD, () => WEAK_GUARD)
+  const plan = planGrounding({ ...kit, [path]: previous })
+  assert.deepEqual(plan.rows.find((row) => row.path === path), { path, status: "merge", content: local(kit[path]) })
+  assert.equal(plan.files[path].includes(WEAK_GUARD), false)
+  assert.equal(plan.files[path].includes(canonicalParagraph()), false)
+  assert.equal(planGrounding({ ...kit, ...plan.files }).grounded, true)
+})
+
+test("grounding migrates ba0afaf CodeRabbit checks and retains local policy", () => {
+  const kit = reviewerKit()
+  const path = ".coderabbit.yaml"
+  const previous = kit[path].replace(CODE_RABBIT_CHECK, () => FC17F12_CODE_RABBIT_CHECK)
+  const raw = previous.replace(/^knowledge_base:\n  mcp:\n    usage: enabled\n\n/, "")
+  const local = (body) => body.replace("    usage: enabled\n", "    usage: enabled # repository policy\n")
+    .replace("  path_instructions:\n", '  path_instructions:\n    - path: "packages/**"\n      instructions: |\n        Retain workspace policy.\n')
+  assert.equal(createHash("sha256").update(previous).digest("hex"), "6018bce52afc78cc35d79b3fd9b1d838fd5982eaaea93c4459998d9ca5cda9d9")
+  assert.equal(createHash("sha256").update(raw).digest("hex"), "0e05aa43fcb0979c2ced8ebdeeeb1a9e6e4235123136ea931063551bac59b29b")
+  for (const [body, expected] of [[previous, kit[path]], [raw, kit[path]], [local(previous), local(kit[path])]]) {
+    const plan = planGrounding({ ...kit, [path]: body })
+    assert.equal(plan.conflict, false)
+    assert.deepEqual(plan.rows.find((row) => row.path === path), { path, status: "merge", content: expected })
+    assert.doesNotMatch(plan.files[path], /get_runtime_review/)
+    assert.match(plan.files[path], / · scope <scope> · verified via Garnet MCP/)
+  }
+})
+
 test("grounding migrates the f18ceb1 CodeRabbit check to source-scoped row guidance", () => {
   const kit = reviewerKit()
   const path = ".coderabbit.yaml"
   const current = kit[path]
-  const previous = current.replace(CODE_RABBIT_CHECK, () => F18CEB1_CODE_RABBIT_CHECK)
+  const previous = outgoingCodeRabbit(F18CEB1_CODE_RABBIT_CHECK)
   assert.equal(createHash("sha256").update(previous).digest("hex"), "6dd20bd904509c4ba6f193b63ce16edc49d2c9edf397bca928188aeae41bdefb")
   assert.match(CODE_RABBIT_CHECK, /With only an MCP response, note separately from the receipt that per-job and not-tied rows are not included/)
   assert.match(CODE_RABBIT_CHECK, /Only when you inspect the verified App comment body or the explicitly unverified eligible fork-test mirror/)
@@ -74,7 +175,7 @@ test("grounding migrates the f18ceb1 CodeRabbit check to source-scoped row guida
 test("grounding migrates the c770501 CodeRabbit receipt to verified MCP guidance", () => {
   const kit = reviewerKit()
   const current = kit[".coderabbit.yaml"]
-  const previous = current.replace(CODE_RABBIT_CHECK, () => C770501_CODE_RABBIT_CHECK)
+  const previous = outgoingCodeRabbit(C770501_CODE_RABBIT_CHECK)
   assert.equal(createHash("sha256").update(previous).digest("hex"), "9f9733532cb14e99a21f9895ce95e6026b0c4257490f184a3ceac8ca0c70eb8f")
   assert.match(CODE_RABBIT_CHECK, / · verified via Garnet MCP/)
 
@@ -96,7 +197,7 @@ test("grounding replaces the 0322c63 CodeRabbit check without changing local pat
   const current = kit[".coderabbit.yaml"]
   const guard = 'Say "No new workload destination; new connection not tied to a workflow step" only when the recorded workload `added` count is `0`, no recorded job has a new workload destination, no job is first time recorded, and that section has a `+` row.'
   assert.ok(F18CEB1_CODE_RABBIT_CHECK.includes(guard))
-  const previous = current.replace(CODE_RABBIT_CHECK, () => C770501_CODE_RABBIT_CHECK)
+  const previous = outgoingCodeRabbit(C770501_CODE_RABBIT_CHECK)
     .replace(guard, 'When no job is first time recorded and that section has a `+` row, say "No new workload destination; new connection not tied to a workflow step".')
   assert.equal(createHash("sha256").update(previous).digest("hex"), "371571d091362eb202ea87b0245a7030feb3f9bee0362fa98532dac3eb130521")
 
@@ -118,7 +219,7 @@ test("grounding replaces the a2d4d50 CodeRabbit check and removes duplicate rece
   const current = kit[".coderabbit.yaml"]
   const previous = current
     .replace(CODE_RABBIT_CHECK, () => C770501_CODE_RABBIT_CHECK)
-    .replace(CODE_RABBIT_PARAGRAPH, () => canonicalParagraph())
+    .replace(CODE_RABBIT_PARAGRAPH, () => canonicalParagraph().replace(FULL_GUARD, () => WEAK_GUARD))
     .replace(CODE_RABBIT_FALLBACK, () => kit["REVIEW.md"].split("\n").find((line) => line.startsWith("Fork-test PR-body mirror fallback (opt-in config only):")))
     .replace(/^ {10}For a usable record, surface new connections in .*\n/m, "")
   assert.equal(createHash("sha256").update(previous).digest("hex"), "c910eccda3e1b0e656764efde701c79f55d5631326d6ba7f212315301cb61b1f")
