@@ -14,7 +14,7 @@ import { kitResponse } from "./fixtures/grounding.mjs"
 
 test("vendored reviewer files preserve pinned source bytes", () => {
   assert.equal(KIT_SOURCE.repository, "garnet-labs/garnet-runtime-review-mcp")
-  assert.equal(KIT_SOURCE.sha, "12ac3cc26c1adfc3e5f4b8d76a59e0d5fbdc4da0")
+  assert.equal(KIT_SOURCE.sha, "7566642c4d6dac5aa9b4d7db9d707d56ce2ae7c2")
   for (const [file, metadata] of Object.entries(KIT_SOURCE.files)) {
     const body = readFileSync(new URL(`../live/templates/reviewers/${file}`, import.meta.url))
     assert.equal(createHash("sha256").update(body).digest("hex"), metadata.sha256, file)
@@ -130,6 +130,22 @@ test("grounding replaces the customized outgoing skill guard in place and preser
   assert.equal(plan.files[path].includes(WEAK_GUARD), false)
   assert.equal(plan.files[path].includes(canonicalParagraph()), false)
   assert.equal(planGrounding({ ...kit, ...plan.files }).grounded, true)
+})
+
+test("grounding migrates raw, installed, and customized 12ac3cc CodeRabbit adapters", () => {
+  const kit = reviewerKit()
+  const path = ".coderabbit.yaml"
+  const raw = readFileSync(new URL("./fixtures/12ac3cc-coderabbit.yaml", import.meta.url), "utf8")
+  const previous = "knowledge_base:\n  mcp:\n    usage: enabled\n\n" + raw
+  const local = (body) => body.replace("    usage: enabled\n", "    usage: enabled # repository policy\n")
+    .replace("  path_instructions:\n", '  path_instructions:\n    - path: "packages/**"\n      instructions: |\n        Retain workspace policy.\n')
+  assert.equal(createHash("sha256").update(raw).digest("hex"), "7898223187c49b26a193d6386a56bf29d2094f4e50a2776a4f91f57a31a9bc59")
+  for (const [body, expected] of [[previous, kit[path]], [local(previous), local(kit[path])], [raw, kit[path]]]) {
+    const plan = planGrounding({ ...kit, [path]: body })
+    assert.equal(plan.conflict, false)
+    assert.deepEqual(plan.rows.find((row) => row.path === path), { path, status: "merge", content: expected })
+    assert.equal(planGrounding({ ...kit, ...plan.files }).grounded, true)
+  }
 })
 
 test("grounding migrates ba0afaf CodeRabbit checks and retains local policy", () => {
