@@ -11,6 +11,7 @@ const directory = join(ROOT, "out", "hosted-job")
 const path = join(directory, "job.json")
 const { REPLAY_ACTION: action, REPLAY_SLUG: slug, REPLAY_NUMBER: number, REPLAY_PLAN_FILE: planFile, REPLAY_BASE_BRANCH: baseBranch = "", REPLAY_BRANCH: headBranch = "", REPLAY_RECORD_JOB: recordJob = "" } = process.env
 const { REPLAY_RECORD_WORKFLOW: recordWorkflow = "" } = process.env
+const stopAfter = process.env.REPLAY_STOP_AFTER || "head"
 
 const job = { action, slug, number: Number(number), state: action === "prepare" ? "preparing" : "recording", lines: [] }
 const write = () => {
@@ -55,7 +56,7 @@ try {
     if (recordWorkflow !== plannedRecordWorkflow) throw new Error("The record workflow differs from the prepared plan's. Prepare it again.")
   }
   write()
-  const result = await executeReplayJob({ action, slug, number: job.number, signature, root: join(ROOT, "public"), baseBranch: base, branch, two_commit, preparedTwoCommit, draft, recordJob, recordWorkflow }, {
+  const result = await executeReplayJob({ action, slug, number: job.number, signature, root: join(ROOT, "public"), baseBranch: base, branch, two_commit, preparedTwoCommit, draft, recordJob, recordWorkflow, stopAfter }, {
     save: async () => {},
     progress: (delta) => {
       if (delta.line !== undefined) {

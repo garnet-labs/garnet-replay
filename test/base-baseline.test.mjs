@@ -429,6 +429,29 @@ test("executor stops pending or failed baseline waits before creating or publish
   }
 })
 
+test("base-only execution pushes and records only the alternate base", async () => {
+  const plan = planPureReplay(input)
+  const steps = plan.steps.filter((step) => ["ensure-base", "wait-base-record"].includes(step.kind))
+  steps.push({ id: "head-push", kind: "write-remote", target: input.fork, cmd: "git", args: ["push", "head"] })
+  const pushes = []
+  const captured = await executePlan({ ...plan, steps }, {
+    stopAfterBase: true, io: { mkdirp: () => {}, writeFile: () => {} }, log: () => {},
+    wait: { timeoutMs: 0, fetchImpl: profileFetch },
+    exec: (command, args) => {
+      if (command === "gh" && args.at(-1).endsWith("/logs")) return profileLog
+      if (command === "gh") return JSON.stringify(args.at(-1).endsWith("/jobs?per_page=100") ? [{ jobs: run.jobs }] : [{ workflow_runs: [run] }])
+      if (args.includes("rev-parse")) return args.includes("--verify") ? "" : sha
+      if (args.includes("write-tree")) return "tree"
+      if (args.includes("push")) pushes.push(args.at(-1))
+      return ""
+    },
+  })
+  assert.equal(captured.baseBranchSha, sha)
+  assert.equal(captured.baseRecord.state, "recorded")
+  assert.deepEqual(pushes, [`HEAD:refs/heads/${branch}`])
+  await assert.rejects(executePlan({ ...plan, steps: [steps.at(-1)] }, { stopAfterBase: true }), /no base recording step/)
+})
+
 test("two-commit, injected, instrumented and already-recording source bases use the same pre-publication gate", () => {
   for (const options of [{}, { record: "inject", ecosystem: "npm" },
     { record: "instrument", instrument: { path: workflow, content: body, changes: ["Record install"], job: "install" } },
