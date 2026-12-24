@@ -30,6 +30,10 @@ on:
         description: Open as draft; Stage 2 makes it ready after recording and mirroring. Use the same setting on prepare and start.
         type: boolean
         default: true
+      dependency_only:
+        description: Replay only npm dependency changes with neutral wording
+        type: boolean
+        default: false
       base_branch:
         description: Fork branch to open the pull request against (never the default branch); empty uses the default branch
         type: string
@@ -83,6 +87,7 @@ jobs:
           REPLAY_ACTION: ${{ inputs.action }}
           REPLAY_TWO_COMMIT: ${{ inputs.two_commit }}
           REPLAY_DRAFT: ${{ inputs.draft }}
+          REPLAY_DEPENDENCY_ONLY: ${{ inputs.dependency_only }}
           REPLAY_SLUG: ${{ inputs.slug }}
           REPLAY_NUMBER: ${{ inputs.number }}
           REPLAY_BASE_BRANCH: ${{ inputs.base_branch }}

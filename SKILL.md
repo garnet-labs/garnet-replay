@@ -39,6 +39,16 @@ sets both inputs. A numeric `request` is accepted as a legacy prepare run ID
 only when `plan` is empty; a title containing a number alone does not prove
 that the `plan` input was supplied.
 
+For an npm dependency-only replay, pass `dependency_only=true` to both
+hosted `prepare` and `start` (CLI: `live <slug> --pr <N> --dependency-only`).
+The plan applies dependency fields, including overrides, from modified
+`package.json` files and changes to `package-lock.json` and
+`npm-shrinkwrap.json`. It leaves scripts and other manifest metadata intact,
+excludes other files, and uses a neutral subject. Check the selected
+dependency content before starting. The fork must already record on its
+default branch and match the selected files at the upstream base. Report the
+result as a dependency-only comparison, not a replay of the full change.
+
 0. **Upstream first.** If the upstream's CI already runs `garnet-org/action`, run `replay upstream <owner/repo> --pr <N>` for each candidate before any replay. Read the job table (a green job with "skipped: no authentication" recorded nothing) and the binding column: a merge-ref profile is an observation, never exact-head evidence, and a destination seen on a docs-only control PR is baseline, not the change. If that answers the review question, stop there; replay only for an exact-head before/after pair.
 1. **Target.** `targets/<slug>.json` exists or `replay find … --slug <slug> --fork garnet-labs/<name>` creates it. Confirm the fork exists and belongs to `garnet-labs`; never create a new fork without an explicit decision. Declare how the target records once, at find time: `--record-mode instrument --record-job <workflow-file>/<job>` records inside the project's own CI job (later `live` runs need no `--record` flags), and `--workload-name <name> --workload-paths <glob,..>` names the behavior under test so candidates touching those paths rank up. `--paths <glob,..>` filters the ranked list to matching pull requests without persisting anything.
 2. **Candidate.** `replay find <owner/repo> --slug <slug> --fork <fork> --author 'app/dependabot' --limit 40`. Read the reasons, not only the total. Name a review question the measured command can answer; install scripts and native binaries are useful leads. When the target declares a workload (`--workload-name/--workload-paths`), candidates touching those paths rank up with a `workload-surface` reason and the recommendation prefers them. A major version bump alone is insufficient, and installation cannot answer application compatibility. Skip merge-queue batches and anything that cannot install on Linux CI. State that this is candidate evidence.
